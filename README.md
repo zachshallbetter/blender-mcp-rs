@@ -5,6 +5,7 @@
 [![License: MIT/Apache-2.0](https://img.shields.io/badge/License-MIT%20or%20Apache--2.0-blue.svg)](#license)
 [![Rust: 2021 Edition](https://img.shields.io/badge/Rust-2021%20Edition-orange.svg)](https://www.rust-lang.org)
 [![MCP: Specification 2024-11-05](https://img.shields.io/badge/MCP-2024--11--05-green.svg)](https://modelcontextprotocol.io)
+[![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/zachshallbetter/blender-mcp-rs)
 
 `blender-mcp-rs` is a ground-up Rust rewrite of Blender MCP designed for autonomous AI coding agents (**Claude Code**, **ChatGPT / Codex**, **Gemini CLI**, **Google Antigravity**, **Cursor**) and high-fidelity game development pipelines.
 
