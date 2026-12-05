@@ -1,6 +1,6 @@
 # blender-mcp-rs Tool Reference Catalog
 
-`blender-mcp-rs` provides **37 reflective MCP tools** categorized into Scene Inspection, Viewport & Camera Control, Code Execution, Asset Library Search & Downloader, Geometry & CSG, Game Pipeline & Rigging, and Procedural Synthesis.
+`blender-mcp-rs` registers 47 tool names: 39 distinct tools plus 8 aliases (`*_tool`). This page documents 37 of the 39 (the other two are listed under the last heading as stubs). They fall into into Scene Inspection, Viewport & Camera Control, Code Execution, Asset Library Search & Downloader, Geometry & CSG, Game Pipeline & Rigging, and Procedural Synthesis.
 
 ---
 
@@ -168,7 +168,7 @@ Sets up game-ready hierarchy, physics collision hulls, and semantic sockets for 
   - `sockets` *(array of strings, optional)*: Semantic socket anchors.
 
 ### `pack_pbr_textures` (Alias: `generate_prop_lods_and_pbr_tool`)
-Packs Ambient Occlusion (R), Roughness (G), and Metallic (B) maps into a single ORM PNG texture atlas using native SIMD processing.
+Packs Ambient Occlusion (R), Roughness (G), and Metallic (B) maps into a single ORM PNG texture atlas in native Rust.
 - **Parameters**:
   - `ao_path` *(string, optional)*: AO map file path.
   - `roughness_path` *(string, optional)*: Roughness map file path.
@@ -259,3 +259,21 @@ Queries the live companion addon for version, Blender build, and active capabili
 ### `disable_telemetry`
 Confirms and enforces zero-telemetry policy according to doctrine.
 - **Parameters**: None
+
+---
+
+## 9. Stubs
+
+### `generate_3d`
+Accepts a text prompt and returns a "queued" message. It does not generate geometry; use `craft_hero_prop` or `synthesize_desert_flora` for procedural assets.
+- **Parameters**:
+  - `prompt` *(string, required)*: Text prompt.
+  - `name` *(string, optional)*: Name of the generated asset.
+  - `provider` *(string, optional, default: "local_procedural")*: `"hunyuan3d"`, `"tripo"` or `"local_procedural"`. Not used yet.
+
+### `texture_mesh_hunyuan3d`
+Sends a placeholder script to Blender that prints the request. It does not synthesize textures.
+- **Parameters**:
+  - `object_name` *(string, required)*: Object to texture.
+  - `text_prompt` *(string, optional)*: Material description.
+  - `input_image_url` *(string, optional)*: Reference image URL or path.

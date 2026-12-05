@@ -1,12 +1,12 @@
 # blender-mcp-rs Architecture & System Doctrine
 
-`blender-mcp-rs` replaces legacy Python MCP wrappers with an asynchronous, zero-allocation Rust systems architecture designed for sub-millisecond AI agent interaction.
+`blender-mcp-rs` is an asynchronous Rust MCP server for Blender. This page describes its two channels to Blender.
 
 ---
 
 ## 1. Dual-Transport IPC Architecture
 
-Legacy Blender MCP servers funnel image payloads through standard I/O (stdio) pipes, causing JSON serialization bloat, buffer truncations, and GIL bottlenecks in Blender Python. 
+Image payloads would bloat the JSON channel, so viewport pixels use a separate shared-memory path.
 
 `blender-mcp-rs` decouples the **Control Plane** from the **Data Plane**:
 
@@ -18,7 +18,7 @@ Legacy Blender MCP servers funnel image payloads through standard I/O (stdio) pi
                                                           │
                         ┌─────────────────────────────────┴─────────────────────────────────┐
                         │                                                                   │
-           1. Control Plane (IPC TCP/UDS)                                     2. Data Plane (SHM Buffer)
+           1. Control Plane (TCP)                                     2. Data Plane (SHM Buffer)
                         │                                                                   │
                         ▼                                                                   ▼
        ┌─────────────────────────────────┐                                ┌───────────────────────────────────┐
@@ -35,14 +35,14 @@ Legacy Blender MCP servers funnel image payloads through standard I/O (stdio) pi
        └─────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### Control Plane: Asynchronous Unix Domain Socket / TCP
+### Control Plane: Asynchronous TCP
 - Handles remote procedure calls (`execute_code`, `apply_scene_csg`, `look`).
-- Framed JSON stream with sub-millisecond response latency ($< 0.8\text{ ms}$).
+- Framed JSON stream to the companion add-on on `127.0.0.1:9876`.
 
 ### Data Plane: Zero-Copy Shared Memory Viewport (`SharedMemoryViewport`)
 - Uses OS memory-mapped files (`memmap2`) with pre-allocated ring buffer capacity (16MB default).
 - Uncompressed raw BGRA/RGBA pixels are written directly into memory by Blender.
-- Reader clients consume frames with $\le 1\text{ ms}$ latency at up to 60 FPS in 4K resolution.
+- Reader clients read frames from the mapped file; the stream frame rate is capped at 60 FPS.
 
 #### 48-Byte Frame Header Layout (`SHM_MAGIC: 0x4652414D`):
 ```

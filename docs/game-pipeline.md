@@ -40,14 +40,14 @@ In Blender, collision hulls are automatically set to `display_type = 'WIRE'` and
 
 ---
 
-## 3. SIMD ORM Texture Packing (`pack_pbr_textures`)
+## 3. ORM Texture Packing (`pack_pbr_textures`)
 
 Combines individual grayscale maps into an industry-standard packed ORM map:
 - **Red Channel (R)**: Ambient Occlusion (AO)
 - **Green Channel (G)**: Roughness
 - **Blue Channel (B)**: Metallic
 
-Packing occurs in native Rust SIMD code, processing a 4K texture atlas in under 30 milliseconds.
+Packing runs in native Rust.
 
 ---
 
