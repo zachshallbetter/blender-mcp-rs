@@ -28,6 +28,7 @@ pub enum ToolError {
 pub struct ToolDefinition {
     pub name: String,
     pub description: String,
+    #[serde(rename = "inputSchema")]
     pub input_schema: serde_json::Value,
 }
 
@@ -205,6 +206,11 @@ mod tests {
         // Verify JSON schema was generated automatically via reflection
         let schema_obj = tools[0].input_schema.as_object().unwrap();
         assert!(schema_obj.contains_key("properties"));
+
+        // MCP clients read the schema from the camelCase `inputSchema` key.
+        let wire = serde_json::to_value(&tools[0]).unwrap();
+        assert!(wire.get("inputSchema").is_some_and(|s| s.is_object()));
+        assert!(wire.get("input_schema").is_none());
 
         // Dispatch call
         let result = registry
