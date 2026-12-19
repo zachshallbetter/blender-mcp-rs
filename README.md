@@ -1,19 +1,27 @@
 # blender-mcp-rs
 
-A Rust [Model Context Protocol](https://modelcontextprotocol.io) server for Blender. It gives an MCP client (Claude Code, Claude Desktop, Cursor, Codex, Gemini CLI, Antigravity) tools to inspect and edit a running Blender scene, and a command-line tool for game-asset checks and conversions.
+**Inspect and edit a running Blender scene from an MCP client.** The Rust server connects to Blender through a local Python add-on. A separate CLI checks and converts game assets.
 
-[![License: MIT/Apache-2.0](https://img.shields.io/badge/License-MIT%20or%20Apache--2.0-blue.svg)](#license)
-[![Rust: 2021 Edition](https://img.shields.io/badge/Rust-2021%20Edition-orange.svg)](https://www.rust-lang.org)
-[![MCP: Specification 2024-11-05](https://img.shields.io/badge/MCP-2024--11--05-green.svg)](https://modelcontextprotocol.io)
-[![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/zachshallbetter/blender-mcp-rs)
+[![Latest release](https://img.shields.io/github/v/release/zachshallbetter/blender-mcp-rs?label=release&color=4da3ff)](https://github.com/zachshallbetter/blender-mcp-rs/releases/latest) [![citation](https://img.shields.io/badge/citation-CITATION.cff-007ec6)](CITATION.cff) [![CI](https://github.com/zachshallbetter/blender-mcp-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/zachshallbetter/blender-mcp-rs/actions/workflows/ci.yml) <br>
+[![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-007ec6)](#license) [![workspace](https://img.shields.io/badge/workspace-0.5.1-1bb39c)](Cargo.toml) [![status](https://img.shields.io/badge/status-pre--1.0-4da3ff)](#status-and-limitations)
 
 The server runs over stdio and talks to Blender through a companion add-on that listens on `127.0.0.1:9876` (TCP, JSON). Viewport frames can also be streamed through a memory-mapped file. It is pre-1.0 (workspace version 0.5.1); see [Status and limitations](#status-and-limitations).
+
+[MCP server directory listing](https://mcpservers.org/servers/zachshallbetter/blender-mcp-rs)
 
 ## What it does
 
 - **MCP tools** (47 registered names, 8 of them aliases): scene inspection, viewport and camera control, sandboxed Python execution, Poly Haven asset search and import, CSG and collision-hull generation, LOD and ORM texture packing, rigging, and procedural props. See [docs/tools.md](docs/tools.md).
 - **MCP resources**: a live viewport page and JSON views of the scene, objects, materials and collections. See [docs/resources.md](docs/resources.md).
 - **CLI** (`blender-mcp`): `serve`, `audit` (glTF game-asset audit), `pbr`, `rig`, `craft`, `csg`, `lods`, `client` (register with MCP clients) and `addon` (install the companion add-on).
+
+## How a tool call reaches Blender
+
+The MCP client uses stdio. The Rust server sends scene requests through its local IPC client to the companion add-on.
+
+![How a tool call reaches Blender. The MCP client uses stdio. The Rust server sends scene requests through its local IPC client to the companion add-on.](docs/diagrams/tool-route/overview-dark.png)
+
+[Source and refresh command](docs/diagrams/tool-route/README.md) · [GitHub Next Projections](https://github.com/githubnext/projections)
 
 ## Workspace crates
 

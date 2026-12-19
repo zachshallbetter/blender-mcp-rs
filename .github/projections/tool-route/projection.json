@@ -1,0 +1,22 @@
+{
+  "id": "tool-route",
+  "title": "How a tool call reaches Blender",
+  "extractor": {
+    "command": [
+      "python3",
+      ".github/projections/tool-route/extract.py"
+    ],
+    "sources": [
+      "crates/blender-mcp-cli/src/main.rs",
+      "crates/blender-mcp-core/src/lib.rs",
+      "crates/blender-mcp-ipc/src/lib.rs",
+      "addon/blender_mcp/__init__.py"
+    ]
+  },
+  "renderer": "dag",
+  "presentation": {
+    "rendererOptions": {
+      "colorBy": "kind"
+    }
+  }
+}
