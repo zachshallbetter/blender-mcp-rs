@@ -1,12 +1,12 @@
 # blender-mcp-rs Tool Reference Catalog
 
-`blender-mcp-rs` registers 47 tool names: 39 distinct tools plus 8 aliases (`*_tool`). This page documents 37 of the 39 (the other two are listed under the last heading as stubs). They fall into into Scene Inspection, Viewport & Camera Control, Code Execution, Asset Library Search & Downloader, Geometry & CSG, Game Pipeline & Rigging, and Procedural Synthesis.
+`blender-mcp-rs` registers 47 tool names: 39 distinct tools plus 8 aliases (`*_tool`). This page documents 37 of the 39 (the other two are listed under the last heading as stubs). They fall into Scene Inspection, Viewport & Camera Control, Code Execution, Asset Library Search & Downloader, Geometry & CSG, Game Pipeline & Rigging, and Procedural Synthesis.
 
 ---
 
 ## 1. Scene Inspection & Diagnostics
 
-### `get_scene_info` (Alias: `list_scene_items`)
+### `get_scene_info`
 Retrieves the complete scene hierarchy, active collections, selected objects, materials, cameras, and lights.
 - **Parameters**: None
 - **Returns**: Hierarchical scene graph with transforms, types, visibility, and counts.
@@ -38,7 +38,7 @@ Inspects a packaged `.glb` container for embedded semantic metadata (`extras.dea
   - `file_path` *(string, required)*: Path to `.glb` file.
 
 ### `audit_asset` (Alias: `audit_game_asset_tool`)
-Empirically audits a `.glb` asset against game engine performance budgets (triangles, materials, draw calls, texel density).
+Inspects a `.glb` asset and reports its geometry and material properties against configured budgets. This is a file-level analysis, not a benchmark of runtime performance in a game engine.
 - **Parameters**:
   - `file_path` *(string, required)*: Path to `.glb` file.
 
@@ -53,7 +53,7 @@ Performs fast fuzzy autocomplete search across Blender scene objects, materials,
 
 ## 2. Viewport & Camera Control
 
-### `look` (Alias: `look_at`)
+### `look`
 Positions the viewport camera looking at an object or coordinate using spherical coordinates (azimuth, elevation, distance).
 - **Parameters**:
   - `target` *(string, optional, default: "active")*: Object name or "active".
@@ -124,7 +124,7 @@ Stops live viewport streaming and unmaps the shared memory buffer.
 - **Parameters**: None
 
 ### `read_viewport_frame`
-Reads the latest frame from the shared memory buffer with sub-microsecond latency.
+Reads the latest frame from the shared memory buffer. Read latency depends on the operating system and workload.
 - **Parameters**:
   - `shm_path` *(string, optional, default: "/tmp/blender_mcp_shm_viewport")*: Memory map path.
   - `include_base64` *(boolean, optional, default: false)*: Whether to include base64 payload.
@@ -180,18 +180,17 @@ Packs Ambient Occlusion (R), Roughness (G), and Metallic (B) maps into a single 
 ## 6. Live Asset Library & Downloaders
 
 ### `search_assets`
-Searches online CC0 3D model, HDRI, and material repositories (Polyhaven, Sketchfab, Polypizza).
+Searches the Poly Haven asset library for models, textures, and HDRIs. Other source names are not implemented and return an error. Queries are sent to the Poly Haven API.
 - **Parameters**:
-  - `source` *(string, required)*: `"polyhaven"`, `"sketchfab"`, or `"polypizza"`.
+  - `source` *(string, required)*: `"polyhaven"` (only implemented source).
   - `query` *(string, optional)*: Search term.
   - `limit` *(integer, optional, default: 20)*: Maximum results.
 
 ### `import_asset`
-Downloads a remote asset and imports it directly into the active Blender scene.
+Downloads a Poly Haven asset and imports it into Blender. Other source names are not implemented and return an error. The asset ID is sent to the API, and downloads are written to the operating system's temporary directory before import.
 - **Parameters**:
-  - `source` *(string, required)*: Asset provider.
-  - `asset_id` *(string, required)*: Asset ID.
-  - `resolution` *(string, optional, default: "1k")*: Texture resolution (`"1k"`, `"2k"`, `"4k"`).
+  - `source` *(string, required)*: `"polyhaven"` (only implemented source).
+  - `id` *(string, required)*: Poly Haven asset ID. Imports use the 1k asset where available.
 
 ---
 
@@ -237,10 +236,10 @@ Compiles an archetype preset directly into a game-ready asset container.
 
 ---
 
-## 8. Sandboxed Code Execution & Feedback
+## 8. Code Execution & Feedback
 
 ### `execute_blender_code`
-Executes arbitrary Python code inside Blender within a secure AST sandbox preventing destructive operations (file deletion, unauthorized process spawning).
+Executes supplied Python code inside Blender. The server applies a string-pattern denylist, which is not a security sandbox and can be bypassed. Code inherits Blender's filesystem, process, and network permissions. Only use with trusted agents and review code before execution.
 - **Parameters**:
   - `code` *(string, required)*: Python code to execute.
 
@@ -265,14 +264,14 @@ Confirms and enforces zero-telemetry policy according to doctrine.
 ## 9. Stubs
 
 ### `generate_3d`
-Accepts a text prompt and returns a "queued" message. It does not generate geometry; use `craft_hero_prop` or `synthesize_desert_flora` for procedural assets.
+Returns a not-implemented error and creates nothing; use `craft_hero_prop` or `synthesize_desert_flora` for procedural assets.
 - **Parameters**:
   - `prompt` *(string, required)*: Text prompt.
   - `name` *(string, optional)*: Name of the generated asset.
   - `provider` *(string, optional, default: "local_procedural")*: `"hunyuan3d"`, `"tripo"` or `"local_procedural"`. Not used yet.
 
 ### `texture_mesh_hunyuan3d`
-Sends a placeholder script to Blender that prints the request. It does not synthesize textures.
+Returns a not-implemented error and does not change the Blender scene.
 - **Parameters**:
   - `object_name` *(string, required)*: Object to texture.
   - `text_prompt` *(string, optional)*: Material description.

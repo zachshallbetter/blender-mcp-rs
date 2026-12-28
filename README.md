@@ -11,7 +11,7 @@ The server runs over stdio and talks to Blender through a companion add-on that 
 
 ## What it does
 
-- **MCP tools** (47 registered names, 8 of them aliases): scene inspection, viewport and camera control, sandboxed Python execution, Poly Haven asset search and import, CSG and collision-hull generation, LOD and ORM texture packing, rigging, and procedural props. See [docs/tools.md](docs/tools.md).
+- **MCP tools** (47 registered names, 8 of them aliases): scene inspection, viewport and camera control, Python execution, Poly Haven asset search and import, CSG and collision-hull generation, LOD and ORM texture packing, rigging, and procedural props. See [docs/tools.md](docs/tools.md).
 - **MCP resources**: a live viewport page and JSON views of the scene, objects, materials and collections. See [docs/resources.md](docs/resources.md).
 - **CLI** (`blender-mcp`): `serve`, `audit` (glTF game-asset audit), `pbr`, `rig`, `craft`, `csg`, `lods`, `client` (register with MCP clients) and `addon` (install the companion add-on).
 
@@ -120,7 +120,7 @@ not measured. [AGENTS.md](AGENTS.md) defines how the project separates
 documented, implemented, tested and empirically validated claims.
 
 - The control channel to Blender is TCP on loopback. The MCP server speaks stdio only.
-- `generate_3d` returns a queued-task message and does not generate geometry; `texture_mesh_hunyuan3d` sends a placeholder script to Blender and does not synthesize textures.
+- `generate_3d` and `texture_mesh_hunyuan3d` are not implemented and return an error.
 - LODs and collision-hull reduction are done by Blender's Decimate modifier inside the add-on.
 
 ## License

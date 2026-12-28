@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Fixed
+- Tool definitions serialize their schema as `inputSchema`, the key MCP clients read. Claude Code rejected the whole `tools/list` result without it.
+- `generate_3d` and `texture_mesh_hunyuan3d` return errors saying they are not implemented. They used to report success without doing anything.
+- `search_assets` and `import_asset` return an error for any source other than Poly Haven, and `import_asset` reports lookup and download failures instead of printing a placeholder message in Blender.
+- The add-on reports version `0.5.1`; it still said `0.5.0`.
+
+### Security
+- Poly Haven downloads are limited to HTTPS on `dl.polyhaven.org`. Requests do not follow redirects, time out after 30 seconds, and cap responses at 32 MiB (API) and 100 MiB (assets). Downloaded files are named from a sanitized asset ID.
+
+### Removed
+- The `target_size` parameter of `import_asset`, which had no effect.
+
 ## [0.5.1] - 2026-11-03
 
 ### Changed

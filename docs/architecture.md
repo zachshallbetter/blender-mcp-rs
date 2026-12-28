@@ -70,9 +70,6 @@ Rather than treating 3D scenes as loose vertex clouds, `blender-mcp-rs` models s
 
 ---
 
-## 3. Sandboxed Execution Doctrine
+## 3. Python Execution and Trust Boundary
 
-All arbitrary code execution is strictly governed by `blender_mcp_core::sandbox`:
-- Disallows destructive system calls (`os.system`, `subprocess`, `shutil.rmtree`).
-- Forbids network sockets outside the designated local loopback address.
-- Logs all operations to the trajectory feedback journal.
+`execute_blender_code` runs supplied Python using `exec` inside the Blender process. The Rust server applies a string-pattern denylist before forwarding code, but this is not an AST-based or operating-system sandbox and can be bypassed. Executed code inherits Blender's filesystem, process, and network permissions. Only connect trusted local agents, and review code before execution. The Blender add-on binds to loopback and does not authenticate local clients.

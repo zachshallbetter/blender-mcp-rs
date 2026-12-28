@@ -75,7 +75,7 @@ All 3D tools and asset generators in this repository must enforce:
 
 - `.agents/rules/workflow.md`: Professional engineering persona, attribution, git hygiene, zero-noise issue timeline, PR standards.
 - `.agents/rules/codestyle.md`: Compiler warning zero-tolerance, Never-Crash core lints, unsafe code boundary, lock poisoning recovery.
-- `.agents/rules/standards.md`: Sub-millisecond latency budgets, Craftsmanship standards, strict authorship and licensing.
+- `.agents/rules/standards.md`: Latency targets, Craftsmanship standards, strict authorship and licensing.
 
 ---
 

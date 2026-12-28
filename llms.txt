@@ -1,13 +1,13 @@
 # blender-mcp-rs
 
-> High-performance reflective Rust Model Context Protocol (MCP) server & spatial agent engine for Blender.
+> Rust Model Context Protocol (MCP) server and local Blender companion add-on.
 
 - Authors: Zachary Shallbetter (@zachshallbetter)
 - Repository: https://github.com/zachshallbetter/blender-mcp-rs
 - License: MIT OR Apache-2.0
 
 ## Core Documentation
-- [README.md](README.md): High-level overview, benchmarks, architecture diagram, and quickstart.
+- [README.md](README.md): Product overview, architecture diagram, installation, and quickstart.
 - [AUTHORITY.md](AUTHORITY.md): Hierarchy of authority, conflict resolution rules, and protocol citations.
 - [VERSIONING.md](VERSIONING.md): Semantic versioning policy and release diligence gates.
 - [AGENTS.md](AGENTS.md): Autonomous agent operational charter, claim taxonomy, and asset craftsmanship doctrine.
@@ -15,11 +15,11 @@
 ## Workspace Crates
 - [blender-mcp-reflect](crates/blender-mcp-reflect/src/lib.rs): Type reflection, automated JSON Schema derivation via `schemars`, and dynamic tool dispatch.
 - [blender-mcp-protocol](crates/blender-mcp-protocol/src/lib.rs): Pure MCP JSON-RPC 2.0 specification implementation.
-- [blender-mcp-ipc](crates/blender-mcp-ipc/src/lib.rs): Sub-millisecond control transport and shared memory framebuffer ring buffer.
+- [blender-mcp-ipc](crates/blender-mcp-ipc/src/lib.rs): Local control transport and shared memory framebuffer ring buffer.
 - [blender-mcp-geom](crates/blender-mcp-geom/src/lib.rs): Native 3D geometry engine, Rapier3D / Parry convex hull decomposition, and Spatial CSG (`rr-csg-0.1+3d`).
 - [blender-mcp-pbr](crates/blender-mcp-pbr/src/lib.rs): SIMD channel packing for Ambient Occlusion, Roughness, and Metallic (ORM) textures.
 - [blender-mcp-synth](crates/blender-mcp-synth/src/lib.rs): Procedural asset synthesis engine (desert flora, municipal props, and assembly grammars).
-- [blender-mcp-core](crates/blender-mcp-core/src/lib.rs): Central daemon, safe mode sandbox, and 31-tool reflective registry.
+- [blender-mcp-core](crates/blender-mcp-core/src/lib.rs): Central server, best-effort Python code pattern checks, and 47-tool reflective registry.
 - [blender-mcp-cli](crates/blender-mcp-cli/src/main.rs): Unified CLI binary (`blender-mcp`), addon lifecycle manager, and multi-agent client configurator.
 - [addon/blender_mcp](addon/blender_mcp/__init__.py): Companion Blender 4.0+ background daemon with viewport snapshot and camera controls.
 
