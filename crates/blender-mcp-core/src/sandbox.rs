@@ -2,7 +2,7 @@ use thiserror::Error;
 
 #[derive(Error, Debug)]
 pub enum SandboxError {
-    #[error("Execution blocked by safe mode sandbox: dangerous pattern '{pattern}' detected in Python script")]
+    #[error("Python code rejected by the server's pattern check: '{pattern}' detected")]
     ForbiddenPattern { pattern: &'static str },
 }
 

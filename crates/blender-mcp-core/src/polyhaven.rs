@@ -2,6 +2,58 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+const API_RESPONSE_LIMIT: usize = 32 * 1024 * 1024;
+const DOWNLOAD_LIMIT: usize = 100 * 1024 * 1024;
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+const USER_AGENT: &str = concat!(
+    "blender-mcp-rs/",
+    env!("CARGO_PKG_VERSION"),
+    " (github.com/zachshallbetter/blender-mcp-rs)"
+);
+
+fn client() -> Result<reqwest::Client, reqwest::Error> {
+    reqwest::Client::builder()
+        .user_agent(USER_AGENT)
+        .timeout(REQUEST_TIMEOUT)
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+}
+
+async fn read_limited(
+    mut response: reqwest::Response,
+    max_bytes: usize,
+) -> Result<Vec<u8>, anyhow::Error> {
+    if response
+        .content_length()
+        .is_some_and(|length| length > max_bytes as u64)
+    {
+        anyhow::bail!("Poly Haven response exceeds the {max_bytes}-byte limit");
+    }
+
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        if body.len().saturating_add(chunk.len()) > max_bytes {
+            anyhow::bail!("Poly Haven response exceeds the {max_bytes}-byte limit");
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
+fn validate_download_url(value: &str) -> Result<reqwest::Url, anyhow::Error> {
+    let url = reqwest::Url::parse(value)?;
+    if url.scheme() != "https"
+        || url.host_str() != Some("dl.polyhaven.org")
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        anyhow::bail!("Poly Haven download URL must use HTTPS on dl.polyhaven.org");
+    }
+    Ok(url)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PolyhavenAsset {
@@ -37,11 +89,9 @@ pub async fn search_polyhaven(
     };
 
     let url = format!("https://api.polyhaven.com/assets{}", type_param);
-    let client = reqwest::Client::builder()
-        .user_agent("blender-mcp-rs/0.4.0 (github.com/zachshallbetter/blender-mcp-rs)")
-        .build()?;
+    let client = client()?;
 
-    let resp = client.get(&url).send().await?;
+    let resp = client.get(url).send().await?;
     if !resp.status().is_success() {
         return Err(anyhow::anyhow!(
             "Polyhaven API error: HTTP {}",
@@ -49,7 +99,8 @@ pub async fn search_polyhaven(
         ));
     }
 
-    let raw_map: HashMap<String, RawPolyhavenEntry> = resp.json().await?;
+    let raw_map: HashMap<String, RawPolyhavenEntry> =
+        serde_json::from_slice(&read_limited(resp, API_RESPONSE_LIMIT).await?)?;
     let q_lower = query.to_lowercase();
     let cat_lower = category.map(|c| c.to_lowercase());
 
@@ -111,12 +162,13 @@ pub async fn get_polyhaven_download_url(
     id: &str,
     resolution: &str,
 ) -> Result<String, anyhow::Error> {
-    let url = format!("https://api.polyhaven.com/files/{}", id);
-    let client = reqwest::Client::builder()
-        .user_agent("blender-mcp-rs/0.4.0 (github.com/zachshallbetter/blender-mcp-rs)")
-        .build()?;
+    let mut url = reqwest::Url::parse("https://api.polyhaven.com/files/")?;
+    url.path_segments_mut()
+        .map_err(|_| anyhow::anyhow!("Invalid Poly Haven API URL"))?
+        .push(id);
+    let client = client()?;
 
-    let resp = client.get(&url).send().await?;
+    let resp = client.get(url).send().await?;
     if !resp.status().is_success() {
         return Err(anyhow::anyhow!(
             "Polyhaven files lookup failed for {}: HTTP {}",
@@ -125,7 +177,8 @@ pub async fn get_polyhaven_download_url(
         ));
     }
 
-    let files_val: serde_json::Value = resp.json().await?;
+    let files_val: serde_json::Value =
+        serde_json::from_slice(&read_limited(resp, API_RESPONSE_LIMIT).await?)?;
 
     // Check if it's a model (.gltf or .blend)
     if let Some(gltf_url) = files_val
@@ -135,6 +188,7 @@ pub async fn get_polyhaven_download_url(
         .and_then(|f| f.get("url"))
         .and_then(|u| u.as_str())
     {
+        validate_download_url(gltf_url)?;
         return Ok(gltf_url.to_string());
     }
 
@@ -146,6 +200,7 @@ pub async fn get_polyhaven_download_url(
         .and_then(|f| f.get("url"))
         .and_then(|u| u.as_str())
     {
+        validate_download_url(diff_url)?;
         return Ok(diff_url.to_string());
     }
 
@@ -157,6 +212,7 @@ pub async fn get_polyhaven_download_url(
         .and_then(|f| f.get("url"))
         .and_then(|u| u.as_str())
     {
+        validate_download_url(hdri_url)?;
         return Ok(hdri_url.to_string());
     }
 
@@ -168,8 +224,9 @@ pub async fn get_polyhaven_download_url(
 }
 
 pub async fn download_asset_file(url: &str, dest_path: &Path) -> Result<PathBuf, anyhow::Error> {
-    let client = reqwest::Client::new();
-    let resp = client.get(url).send().await?;
+    let url = validate_download_url(url)?;
+    let client = client()?;
+    let resp = client.get(url.as_str()).send().await?;
     if !resp.status().is_success() {
         return Err(anyhow::anyhow!(
             "Download failed from {}: HTTP {}",
@@ -178,11 +235,11 @@ pub async fn download_asset_file(url: &str, dest_path: &Path) -> Result<PathBuf,
         ));
     }
 
-    let bytes = resp.bytes().await?;
+    let bytes = read_limited(resp, DOWNLOAD_LIMIT).await?;
     if let Some(parent) = dest_path.parent() {
         tokio::fs::create_dir_all(parent).await?;
     }
-    tokio::fs::write(dest_path, &bytes).await?;
+    tokio::fs::write(dest_path, bytes).await?;
     Ok(dest_path.to_path_buf())
 }
 
@@ -206,5 +263,14 @@ mod tests {
         let entry = parsed.get("rock_moss").unwrap();
         assert_eq!(entry.name, "Rock Moss");
         assert_eq!(entry.raw_type, Some(1));
+    }
+
+    #[test]
+    fn download_urls_are_limited_to_the_poly_haven_download_host() {
+        assert!(validate_download_url("https://dl.polyhaven.org/file/model.glb").is_ok());
+        assert!(validate_download_url("http://dl.polyhaven.org/file/model.glb").is_err());
+        assert!(validate_download_url("https://127.0.0.1/model.glb").is_err());
+        assert!(validate_download_url("https://dl.polyhaven.org.example.com/model.glb").is_err());
+        assert!(validate_download_url("https://user@dl.polyhaven.org/model.glb").is_err());
     }
 }

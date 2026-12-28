@@ -1,5 +1,5 @@
 # blender-mcp-rs: Full Technical Context Corpus
-Version: v0.5.0
+Version: v0.5.1
 Authors: Zachary Shallbetter (@zachshallbetter)
 License: MIT OR Apache-2.0
 
@@ -67,8 +67,7 @@ Generated artifacts never become authority by convenience. Edit the canonical so
 
 ## Single Source of Truth
 
-The canonical release version is stored exclusively in `VERSION`. 
-Workspace `Cargo.toml` manifests read from this baseline; hardcoded version duplications across source files are forbidden.
+`VERSION` is the canonical release version used by generated project context. Cargo requires a literal workspace package version in `Cargo.toml`; keep `[workspace.package].version` synchronized with `VERSION`. Crate manifests inherit that workspace value.
 
 ## Independent Protocol Versioning
 
@@ -166,7 +165,7 @@ All 3D tools and asset generators in this repository must enforce:
 
 - `.agents/rules/workflow.md`: Professional engineering persona, attribution, git hygiene, zero-noise issue timeline, PR standards.
 - `.agents/rules/codestyle.md`: Compiler warning zero-tolerance, Never-Crash core lints, unsafe code boundary, lock poisoning recovery.
-- `.agents/rules/standards.md`: Sub-millisecond latency budgets, Craftsmanship standards, strict authorship and licensing.
+- `.agents/rules/standards.md`: Latency targets, Craftsmanship standards, strict authorship and licensing.
 
 ---
 
@@ -178,113 +177,76 @@ All 3D tools and asset generators in this repository must enforce:
 
 ## FILE: README.md
 
-# `blender-mcp-rs` 🦀
+# blender-mcp-rs
 
-> **The high-performance, reflective Rust Model Context Protocol (MCP) server & spatial agent engine for Blender.**
+**Inspect and edit a running Blender scene from an MCP client.** The Rust server connects to Blender through a local Python add-on. A separate CLI checks and converts game assets.
 
-[![License: MIT/Apache-2.0](https://img.shields.io/badge/License-MIT%20or%20Apache--2.0-blue.svg)](#license)
-[![Rust: 2021 Edition](https://img.shields.io/badge/Rust-2021%20Edition-orange.svg)](https://www.rust-lang.org)
-[![MCP: Specification 2024-11-05](https://img.shields.io/badge/MCP-2024--11--05-green.svg)](https://modelcontextprotocol.io)
+[![Latest release](https://img.shields.io/github/v/release/zachshallbetter/blender-mcp-rs?label=release&color=4da3ff)](https://github.com/zachshallbetter/blender-mcp-rs/releases/latest) [![citation](https://img.shields.io/badge/citation-CITATION.cff-007ec6)](CITATION.cff) [![CI](https://github.com/zachshallbetter/blender-mcp-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/zachshallbetter/blender-mcp-rs/actions/workflows/ci.yml) <br>
+[![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-007ec6)](#license) [![workspace](https://img.shields.io/badge/workspace-0.5.1-1bb39c)](Cargo.toml) [![status](https://img.shields.io/badge/status-pre--1.0-4da3ff)](#status-and-limitations)
 
-`blender-mcp-rs` is a ground-up Rust rewrite of Blender MCP designed for autonomous AI coding agents (**Claude Code**, **ChatGPT / Codex**, **Gemini CLI**, **Google Antigravity**, **Cursor**) and high-fidelity game development pipelines.
+The server runs over stdio and talks to Blender through a companion add-on that listens on `127.0.0.1:9876` (TCP, JSON). Viewport frames can also be streamed through a memory-mapped file. It is pre-1.0 (workspace version 0.5.1); see [Status and limitations](#status-and-limitations).
 
----
+[MCP server directory listing](https://mcpservers.org/servers/zachshallbetter/blender-mcp-rs)
 
-## Why `blender-mcp-rs`?
+## What it does
 
-Upstream Python implementations (`blendermcp.org`) suffer from severe architectural limitations: Python Global Interpreter Lock (GIL) stalls, blocking stdio pipes, 30–50ms query overheads, and high-latency base64 image encoding.
+- **MCP tools** (47 registered names, 8 of them aliases): scene inspection, viewport and camera control, Python execution, Poly Haven asset search and import, CSG and collision-hull generation, LOD and ORM texture packing, rigging, and procedural props. See [docs/tools.md](docs/tools.md).
+- **MCP resources**: a live viewport page and JSON views of the scene, objects, materials and collections. See [docs/resources.md](docs/resources.md).
+- **CLI** (`blender-mcp`): `serve`, `audit` (glTF game-asset audit), `pbr`, `rig`, `craft`, `csg`, `lods`, `client` (register with MCP clients) and `addon` (install the companion add-on).
 
-`blender-mcp-rs` replaces the entire control and data plane with **native Rust systems programming**:
+## How a tool call reaches Blender
 
-| Feature | Legacy Python `blender-mcp` | `blender-mcp-rs` 🦀 |
-|---|---|---|
-| **MCP Roundtrip Latency** | 25–60 ms | **< 0.8 ms** (sub-millisecond) |
-| **Transport Reliability** | Prone to stdio deadlocks & buffer clipping | **Tokio async I/O** (zero-deadlock stdio/SSE) |
-| **Viewport Streaming** | CPU-bound base64 JSON (~8–15 FPS) | **Zero-copy Shared Memory ring buffer (60 FPS @ 4K)** |
-| **Tool Definition & Typing**| Ad-hoc Python dictionaries | **Reflective Rust schema derivation & type introspection** |
-| **Convex Physics Hulls** | None / Slow Python convex hull | **Native Rapier3D / Parry VHACD decomposition** |
-| **Mesh Decimation / LODs** | Slow bpy modifier serialization | **Native Meshoptimizer SIMD quadric decimation** |
-| **Multi-Agent Setup** | Manual copy-pasting | **1-command multi-client auto-config (`claude`, `codex`, `gemini`, `cursor`, `antigravity`)** |
+The MCP client uses stdio. The Rust server sends scene requests through its local IPC client to the companion add-on.
 
----
+![How a tool call reaches Blender. The MCP client uses stdio. The Rust server sends scene requests through its local IPC client to the companion add-on.](docs/diagrams/tool-route/overview-dark.png)
 
-## Architecture
+[Source and refresh command](docs/diagrams/tool-route/README.md) · [GitHub Next Projections](https://github.com/githubnext/projections)
 
-```
-┌────────────────────────────────────────────────────────────────────────┐
-│                        Autonomous AI Agent Host                        │
-│         (Claude Code, Antigravity, Gemini CLI, Cursor, Codex)          │
-└───────────────────────────────────┬────────────────────────────────────┘
-                                    │ Stdio / SSE / WebSocket (MCP JSON-RPC)
-                                    ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│                     blender-mcp-rs (Native Core)                       │
-│                                                                        │
-│  ┌───────────────────────┐  ┌─────────────────┐  ┌──────────────────┐ │
-│  │ Tokio Async MCP Server│  │ Reflective Tool │  │ Multi-Agent CLI  │ │
-│  │ (Zero-deadlock stdio) │  │ Registry        │  │ & Config Manager │ │
-│  └───────────┬───────────┘  └────────┬────────┘  └────────┬─────────┘ │
-│              │                       │                    │           │
-│  ┌───────────▼───────────────────────▼────────────────────▼─────────┐ │
-│  │                     Native Processing Engines                     │ │
-│  │  • Geometry & Collision (Rapier3D Parry VHACD, Meshopt LOD)       │ │
-│  │  • PBR & Texture Engine (SIMD Channel Packing, Fast PNG)          │ │
-│  │  • Game Asset Integrity (Texel Density, Budgets, Manifests)       │ │
-│  └───────────────────────────────────┬───────────────────────────────┘ │
-└──────────────────────────────────────┼─────────────────────────────────┘
-                                       │
-            ┌──────────────────────────┴──────────────────────────┐
-            │ Dual High-Speed IPC Transport                       │
-            │ 1. Unix Domain Socket / Named Pipe (Control Plane)  │
-            │ 2. Shared Memory Ring Buffer / SHM (Viewport Pixels)│
-            ▼                                                     ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│                          Blender Host Instance                         │
-│                                                                        │
-│  ┌────────────────────────┐                  ┌──────────────────────┐  │
-│  │ Embedded Rust / C ABI  │                  │ Blender Addon (bpy)  │  │
-│  │ (Direct memory access) │                  │ (Scene manipulation) │  │
-│  └────────────────────────┘                  └──────────────────────┘  │
-└────────────────────────────────────────────────────────────────────────┘
-```
+## Workspace crates
 
----
-
-## Workspace Crates
-
-- **`blender-mcp-reflect`**: Type reflection, parameter introspection, automatic JSON Schema derivation, and dynamic tool dispatch.
-- **`blender-mcp-protocol`**: Pure, zero-allocation Model Context Protocol JSON-RPC 2.0 specification implementation.
-- **`blender-mcp-ipc`**: Sub-millisecond IPC and zero-copy shared memory framebuffer ring buffer (`memmap2`) for 60 FPS viewport streaming.
-- **`blender-mcp-geom`**: Native 3D geometry engine powered by Rapier3D / Parry for convex collision hulls (`UCX_`, `UBX_`, `UCP_`) and Spatial CSG (`rr-csg-0.1+3d`).
-- **`blender-mcp-pbr`**: SIMD texture channel packing for Ambient Occlusion, Roughness, and Metallic (ORM) maps.
-- **`blender-mcp-synth`**: Procedural asset synthesis engine (desert flora, municipal props, and assembly grammars).
-- **`blender-mcp-core`**: The central daemon coordinating sessions, safe mode sandbox, and the 47-tool reflective registry.
-- **`blender-mcp-cli`**: The unified binary (`blender-mcp`) providing agent auto-configuration, direct pipeline execution, and addon lifecycle management.
-
----
+- `blender-mcp-reflect`: tool registry, parameter reflection and JSON Schema derivation.
+- `blender-mcp-protocol`: MCP JSON-RPC 2.0 types.
+- `blender-mcp-ipc`: TCP client for the add-on and the memory-mapped viewport buffer (`memmap2`).
+- `blender-mcp-geom`: glTF audit, convex hulls (`parry3d`) and CSG.
+- `blender-mcp-pbr`: ORM texture channel packing.
+- `blender-mcp-synth`: procedural asset synthesis.
+- `blender-mcp-core`: the server, tool registry and resources.
+- `blender-mcp-cli`: the `blender-mcp` binary.
 
 ## Documentation
 
-- [**Tool Reference Catalog (`docs/tools.md`)**](docs/tools.md): Complete specification of all 47 reflective tools.
-- [**MCP Resource Provider (`docs/resources.md`)**](docs/resources.md): Interactive WebGL/HTML5 live viewport (`blender://viewport`), scene CSG graph (`blender://scene_summary`), and granular datablock inspectors (`blender://objects/*`, `blender://materials/*`, `blender://collections/*`).
-- [**Architecture & Doctrine (`docs/architecture.md`)**](docs/architecture.md): Dual-transport IPC, zero-copy shared memory streaming, and spatial CSG (`rr-csg-0.1+3d`).
-- [**Blender Companion Addon (`docs/addon.md`)**](docs/addon.md): Installation, headless configuration, and socket daemon setup.
-- [**Game Engine Asset Pipeline (`docs/game-pipeline.md`)**](docs/game-pipeline.md): Multi-LOD decimation, Rapier3D `UCX_*` collision hulls, and SIMD ORM packing.
-- [**Ticket & Release Board (GitHub Project #41)**](https://github.com/users/zachshallbetter/projects/41): Formal tracking board, Epics, and completion verification.
-
----
+- [Tool reference](docs/tools.md)
+- [MCP resources](docs/resources.md)
+- [Architecture](docs/architecture.md)
+- [Companion add-on](docs/addon.md)
+- [Game asset pipeline](docs/game-pipeline.md)
+- [Ticket and release board (GitHub Project #41)](https://github.com/users/zachshallbetter/projects/41)
 
 ## Quick Start
 
 ### Installation
 
+With Homebrew (macOS or Linux; no Rust needed):
+
 ```bash
-cargo install --path crates/blender-mcp-cli
+brew tap zachshallbetter/tap
+brew trust zachshallbetter/tap   # Homebrew 7 and later
+brew install zachshallbetter/tap/blender-mcp
 ```
 
-### Auto-Configure Your AI Agent
+Or from source: `cargo install --path crates/blender-mcp-cli` in a clone.
 
-Configure any AI agent environment in one command:
+Then install the companion add-on. Quit Blender first: the command copies the add-on into every Blender version it finds and turns it on in Blender's preferences, so it starts with Blender and listens on `127.0.0.1:9876`. There is nothing to enable by hand.
+
+```bash
+blender-mcp addon install
+```
+
+To set up Blender MCP together with the rest of the [Creative MCP](https://creativemcp.com) series (detects your apps and MCP clients, installs, registers and verifies), use `brew install zachshallbetter/tap/creative-mcp && creative-mcp setup`.
+
+### Register with an MCP client
+
+`blender-mcp client add <client>` writes the MCP entry into the client's config (`blender-mcp client list` shows what it detects):
 
 ```bash
 # Claude Code
@@ -293,32 +255,52 @@ blender-mcp client add claude-code
 # Cursor
 blender-mcp client add cursor --scope project
 
-# Google Antigravity
+# Antigravity
 blender-mcp client add antigravity
 
-# OpenAI Codex / ChatGPT
+# Codex
 blender-mcp client add codex
 
 # Gemini CLI
 blender-mcp client add gemini
 ```
 
-### Direct Asset Pipeline (Zero-Client Overhead)
+### Direct asset pipeline
 
-You can run full asset pipelines directly from your terminal or CI scripts:
+The `audit`, `rig` and `lods` subcommands run without an MCP client (`rig` and `lods` need Blender running with the add-on):
 
 ```bash
 # Audit a model against game-ready standards
 blender-mcp audit assets/model.glb --json
 
-# Auto-rig semantic sockets & Rapier3D convex collision hulls
-blender-mcp rig "Revolver" --collider convex --target-tris 1200 --sockets grip,muzzle
+# Rig an object with semantic sockets and a convex collision hull
+blender-mcp rig "Revolver" --collider convex --sockets SOCKET_grip_primary,SOCKET_muzzle
 
-# Generate quadric LODs & pack ORM texture maps
+# Generate LODs and pack ORM texture maps
 blender-mcp lods "Chest" --pack-orm --ao ao.png --roughness rough.png --metallic metal.png
 ```
 
----
+## Verify
+
+The checks CI runs on every pull request:
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo build --workspace --release
+```
+
+## Status and limitations
+
+The project is pre-1.0 (workspace version 0.5.1). No benchmark results are published: this
+README makes no latency or frame-rate claims, and figures in older versions of the docs were
+not measured. [AGENTS.md](AGENTS.md) defines how the project separates
+documented, implemented, tested and empirically validated claims.
+
+- The control channel to Blender is TCP on loopback. The MCP server speaks stdio only.
+- `generate_3d` and `texture_mesh_hunyuan3d` are not implemented and return an error.
+- LODs and collision-hull reduction are done by Blender's Decimate modifier inside the add-on.
 
 ## License
 
@@ -341,6 +323,16 @@ We welcome contributions that adhere to our craftsmanship standards and formal r
 
 - **Rust**: Version 1.88+ (2021/2024 edition).
 - **Blender**: Version 4.0+.
+
+## Setup
+
+```bash
+cargo build --workspace     # build every crate
+cargo test --workspace      # run the tests
+```
+
+Agents and contributors alike follow [AGENTS.md](AGENTS.md); governance is in
+[AUTHORITY.md](AUTHORITY.md) and [VERSIONING.md](VERSIONING.md).
 
 ## Pre-PR Verification Gates
 
@@ -366,6 +358,7 @@ cargo run --bin blender-mcp -- client list --json
 - Tool additions must use `blender-mcp-reflect` for typed schema derivation rather than ad-hoc JSON dictionaries.
 - 3D pipeline features must satisfy the asset craftsmanship rules defined in `Dead Hand`.
 - Commits must feature clean engineering prose without automated attribution trailers.
+- Commit subjects use a conventional prefix where one fits, for example `fix(cli): ...`, and are otherwise short prose.
 
 ================================================================================
 
@@ -377,17 +370,16 @@ cargo run --bin blender-mcp -- client list --json
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 0.1.x   | :white_check_mark: |
+| 0.5.x   | :white_check_mark: |
 
 ## Reporting a Vulnerability
 
-Please report sensitive security issues directly to the maintainers:
-
-- **Contact**: Zachary Shallbetter (`zach@snack.studio`)
-- **PGP/Encrypted**: Available upon request.
+Please report security issues privately through GitHub private vulnerability reporting:
+<https://github.com/zachshallbetter/blender-mcp-rs/security/advisories/new>.
 
 Please do not open public GitHub issues for security vulnerabilities until a patched release is published.
-We aim to acknowledge reports within 48 hours and provide remediation timelines promptly.
+
+This is a solo-maintained project: responses are best-effort with no SLA.
 
 ================================================================================
 
@@ -407,12 +399,12 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "0.5.0"
+version = "0.5.1"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/zachshallbetter/blender-mcp-rs"
 authors = ["Zachary Shallbetter <zach@shallbetter.com>"]
-description = "High-performance Rust-native Model Context Protocol (MCP) server & spatial agent engine for Blender"
+description = "Rust Model Context Protocol server and companion Blender add-on"
 keywords = ["blender", "mcp", "agent", "gamedev", "3d"]
 categories = ["command-line-utilities", "graphics", "development-tools"]
 
@@ -482,7 +474,8 @@ anyhow.workspace = true
 ## CRATE FILE: crates/blender-mcp-cli/src/addon_manager.rs
 
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BlenderInstallation {
@@ -585,7 +578,24 @@ pub fn detect_blender_installations() -> Vec<BlenderInstallation> {
 }
 
 pub fn install_addon(target_version: Option<&str>) -> Result<Vec<PathBuf>, std::io::Error> {
-    let installs = detect_blender_installations();
+    let mut installs = detect_blender_installations();
+    // A Blender that has never been opened has no config folder yet; use the installed app's version.
+    if let Some(version) = blender_binary().as_deref().and_then(binary_version) {
+        if !installs.iter().any(|i| i.version == version) {
+            if let Some(root) = config_root() {
+                installs.push(BlenderInstallation {
+                    addon_dir: root
+                        .join(&version)
+                        .join("scripts")
+                        .join("addons")
+                        .join("blender_mcp"),
+                    path: blender_binary().unwrap_or_default(),
+                    version,
+                    is_addon_installed: false,
+                });
+            }
+        }
+    }
     let mut installed_paths = Vec::new();
 
     let addon_src = include_str!("../../../addon/blender_mcp/__init__.py");
@@ -604,6 +614,146 @@ pub fn install_addon(target_version: Option<&str>) -> Result<Vec<PathBuf>, std::
     }
 
     Ok(installed_paths)
+}
+
+/// Where Blender keeps per-version user folders (`<root>/<major.minor>/scripts/addons`).
+fn config_root() -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    return std::env::var_os("HOME")
+        .map(|h| PathBuf::from(h).join("Library/Application Support/Blender"));
+    #[cfg(target_os = "linux")]
+    return std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config/blender"));
+    #[cfg(target_os = "windows")]
+    return std::env::var_os("APPDATA")
+        .map(|a| PathBuf::from(a).join("Blender Foundation").join("Blender"));
+    #[allow(unreachable_code)]
+    None
+}
+
+/// The Blender executable on this machine, if one is installed in the usual place.
+pub fn blender_binary() -> Option<PathBuf> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    #[cfg(target_os = "macos")]
+    {
+        candidates.push(PathBuf::from(
+            "/Applications/Blender.app/Contents/MacOS/Blender",
+        ));
+        if let Some(home) = std::env::var_os("HOME") {
+            candidates
+                .push(PathBuf::from(home).join("Applications/Blender.app/Contents/MacOS/Blender"));
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let base = PathBuf::from("C:\\Program Files\\Blender Foundation");
+        if let Ok(entries) = std::fs::read_dir(&base) {
+            let mut dirs: Vec<PathBuf> = entries
+                .flatten()
+                .map(|e| e.path().join("blender.exe"))
+                .collect();
+            dirs.sort();
+            candidates.extend(dirs.into_iter().rev());
+        }
+    }
+    if let Some(path) = std::env::var_os("PATH") {
+        let name = if cfg!(windows) {
+            "blender.exe"
+        } else {
+            "blender"
+        };
+        candidates.extend(std::env::split_paths(&path).map(|d| d.join(name)));
+    }
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+/// `major.minor` of a Blender executable, from `blender --version` ("Blender 5.2.2").
+pub fn binary_version(blender: &Path) -> Option<String> {
+    let out = Command::new(blender)
+        .arg("--version")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    parse_version(&String::from_utf8_lossy(&out.stdout))
+}
+
+fn parse_version(text: &str) -> Option<String> {
+    let line = text.lines().find(|l| l.starts_with("Blender "))?;
+    let mut parts = line
+        .trim_start_matches("Blender ")
+        .split(|c: char| c == '.' || c.is_whitespace());
+    Some(format!("{}.{}", parts.next()?, parts.next()?))
+}
+
+/// Whether this Blender is open. It saves its preferences on quit, which would undo an enable made meanwhile.
+pub fn blender_running(blender: &Path) -> bool {
+    if cfg!(windows) {
+        return Command::new("tasklist")
+            .args(["/FI", "IMAGENAME eq blender.exe", "/NH"])
+            .output()
+            .map(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .to_lowercase()
+                    .contains("blender.exe")
+            })
+            .unwrap_or(false);
+    }
+    let me = blender.display().to_string();
+    Command::new("ps")
+        .args(["-axo", "command="])
+        .output()
+        .map(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .any(|l| l.starts_with(&me))
+        })
+        .unwrap_or(false)
+}
+
+/// Turn the add-on on in this Blender's saved preferences, so it loads (and starts listening) every
+/// time Blender opens. Runs Blender without a window; the add-on itself is not started here.
+pub fn enable_addon(blender: &Path) -> Result<(), String> {
+    const SCRIPT: &str = "import bpy\n\
+prefs = bpy.context.preferences\n\
+if 'blender_mcp' not in prefs.addons:\n    prefs.addons.new().module = 'blender_mcp'\n\
+bpy.ops.wm.save_userpref()\n\
+print('BLENDER_MCP_ENABLED')\n";
+    let out = Command::new(blender)
+        .args([
+            "--background",
+            "--python-exit-code",
+            "1",
+            "--python-expr",
+            SCRIPT,
+        ])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("could not run {}: {e}", blender.display()))?;
+    if out.status.success() && String::from_utf8_lossy(&out.stdout).contains("BLENDER_MCP_ENABLED")
+    {
+        Ok(())
+    } else {
+        let err = String::from_utf8_lossy(&out.stderr);
+        Err(err
+            .lines()
+            .rev()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or("Blender did not confirm")
+            .to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn version_from_blender_output() {
+        let out = "Blender 5.2.2\n\tbuild date: 2026-10-01\n";
+        assert_eq!(parse_version(out).as_deref(), Some("5.2"));
+        assert_eq!(parse_version("Blender 4.0.0 Alpha").as_deref(), Some("4.0"));
+        assert_eq!(parse_version("something else"), None);
+    }
 }
 
 ================================================================================
@@ -769,7 +919,7 @@ enum Commands {
     /// Start the MCP JSON-RPC server daemon (default if no subcommand specified)
     Serve(ServeArgs),
 
-    /// Empirically audit a 3D asset (.glb/.gltf) against game engine budgets
+    /// Inspect a 3D asset (.glb/.gltf) and report geometry and material properties
     Audit(AuditArgs),
 
     /// Pack Ambient Occlusion (R), Roughness (G), and Metallic (B) into an ORM texture
@@ -997,6 +1147,9 @@ enum AddonAction {
     Install {
         #[arg(long)]
         blender_version: Option<String>,
+        /// Only copy the add-on; leave turning it on in Blender's preferences to you
+        #[arg(long)]
+        no_enable: bool,
     },
 }
 
@@ -1312,21 +1465,40 @@ async fn main() -> Result<(), anyhow::Error> {
                     }
                 }
             }
-            AddonAction::Install { blender_version } => {
-                match addon_manager::install_addon(blender_version.as_deref()) {
-                    Ok(paths) => {
-                        if paths.is_empty() {
-                            println!("No matching Blender installation found to install addon.");
-                        } else {
-                            println!("Successfully installed blender-mcp-rs companion addon:");
-                            for p in paths {
-                                println!("  ✅ {}", p.display());
-                            }
+            AddonAction::Install {
+                blender_version,
+                no_enable,
+            } => match addon_manager::install_addon(blender_version.as_deref()) {
+                Ok(paths) => {
+                    if paths.is_empty() {
+                        println!("No matching Blender installation found to install addon.");
+                    } else {
+                        println!("Successfully installed blender-mcp-rs companion addon:");
+                        for p in &paths {
+                            println!("  ✅ {}", p.display());
                         }
                     }
-                    Err(e) => eprintln!("Failed to install addon: {}", e),
+                    let manual = "enable \"blender-mcp-rs Companion\" in Blender under Edit → Preferences → Add-ons";
+                    match addon_manager::blender_binary() {
+                            _ if no_enable || paths.is_empty() => {}
+                            None => println!("Blender's app wasn't found in the usual place: {manual}."),
+                            Some(blender) if addon_manager::blender_running(&blender) => println!(
+                                "Blender is open, and it saves its preferences when it quits. Quit Blender and run `blender-mcp addon install` again, or {manual}."
+                            ),
+                            Some(blender) => match addon_manager::enable_addon(&blender) {
+                                Ok(()) => println!(
+                                    "Enabled in Blender {}: the add-on now starts with Blender and listens on 127.0.0.1:9876.",
+                                    addon_manager::binary_version(&blender).unwrap_or_default()
+                                ),
+                                Err(e) => println!("Could not enable it automatically ({e}): {manual}."),
+                            },
+                        }
                 }
-            }
+                Err(e) => {
+                    eprintln!("Failed to install addon: {}", e);
+                    std::process::exit(1);
+                }
+            },
         },
     }
 
@@ -1336,18 +1508,20 @@ async fn main() -> Result<(), anyhow::Error> {
 fn export_agent_skills(dest_dir: &Path, format: &str) -> std::io::Result<()> {
     let skill_content = r#"---
 name: blender-mcp
-description: High-performance reflective 3D spatial agent runtime for Blender. Use for auditing models, rigging sockets & Rapier3D colliders, packing ORM textures, and crafting game props.
+description: Operate a local Blender MCP server for scene inspection, geometry, asset workflows, and procedural props.
 ---
 
 # blender-mcp Instructions
 
 Use the `blender-mcp` MCP server tools:
-1. `audit_asset`: Empirically audit a .glb asset for polycount and material budget.
+1. `audit_asset`: Inspect a .glb asset and report geometry and material properties.
 2. `rig_game_item`: Auto-place semantic sockets (`SOCKET_grip_primary`, `SOCKET_muzzle`) and generate physics colliders (`UCX_`, `UBX_`, `UCP_`).
 3. `pack_pbr_textures`: Pack AO, Roughness, and Metallic textures into game-ready ORM maps.
 4. `craft_hero_prop`: Procedurally craft hero props conforming to the 7-step Barrel Protocol.
 5. `execute_blender_code`: Execute live Python code in Blender.
 6. `get_scene_info`: Introspect the real-time Blender scene.
+
+`execute_blender_code` runs Python with Blender's filesystem, process, and network permissions. The server's pattern checks are not a security sandbox. Only use trusted agents and review code before execution.
 "#;
 
     if format == "all" || format == "antigravity" {
@@ -1706,12 +1880,10 @@ fn default_limit() -> usize {
 
 #[derive(Deserialize, JsonSchema)]
 struct ImportAssetParams {
-    /// Asset source ("polyhaven", "sketchfab", "polypizza")
+    /// Asset source; only Poly Haven is currently implemented.
     source: String,
-    /// Asset ID or UID
+    /// Poly Haven asset ID.
     id: String,
-    /// Target size in meters
-    target_size: Option<f32>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -1867,12 +2039,12 @@ pub fn create_default_registry(
     };
     registry.register_fn(
         "audit_asset",
-        "Empirically audits a 3D asset (.glb) against game engine performance budgets (triangles, materials, UVs)",
+        "Inspects a 3D asset (.glb) and reports geometry and material properties against configured budgets",
         audit_fn,
     );
     registry.register_fn(
         "audit_game_asset_tool",
-        "Empirically audits a 3D asset (.glb) against game engine performance budgets (legacy alias)",
+        "Inspects a 3D asset (.glb) and reports geometry and material properties against configured budgets (legacy alias)",
         audit_fn,
     );
 
@@ -1901,7 +2073,7 @@ pub fn create_default_registry(
     let ipc_clone = Arc::clone(&ipc);
     registry.register_fn(
         "execute_blender_code",
-        "Executes Python code directly inside the live Blender runtime with sandboxing and sub-millisecond IPC",
+        "Executes supplied Python code inside Blender; code inherits Blender's permissions, and the server's pattern checks are not a security sandbox",
         move |params: ExecuteCodeParams| {
             let ipc = Arc::clone(&ipc_clone);
             async move {
@@ -2421,8 +2593,6 @@ pub fn create_default_registry(
                     Ok(info) => Ok(info),
                     Err(_) => Ok(serde_json::json!({
                         "status": "offline",
-                        "addon_version": [0, 3, 0],
-                        "protocol_version": "0.3.0",
                         "server": "blender-mcp-rs",
                         "telemetry": "disabled_by_doctrine",
                         "message": "Blender is offline or companion addon is not running. Launch Blender and click Connect."
@@ -2448,7 +2618,7 @@ pub fn create_default_registry(
     // 28. search_assets tool
     registry.register_fn(
         "search_assets",
-        "Search open CC0 asset libraries (Polyhaven, Sketchfab, Polypizza) for models, textures, and HDRIs",
+        "Search the Poly Haven asset library for models, textures, and HDRIs; other sources are not implemented",
         |params: SearchAssetsParams| async move {
             let src = params.source.to_lowercase();
             if src == "polyhaven" {
@@ -2475,15 +2645,7 @@ pub fn create_default_registry(
                 }
             }
 
-            Ok(serde_json::json!({
-                "status": "success",
-                "source": params.source,
-                "query": params.query,
-                "limit": params.limit,
-                "count": 0,
-                "results": [],
-                "notice": "Asset search proxy active. Use import_asset with asset ID to import."
-            }))
+            Err(format!("Asset source '{}' is not supported; only Poly Haven is implemented", params.source))
         },
     );
 
@@ -2491,7 +2653,7 @@ pub fn create_default_registry(
     let ipc_clone = Arc::clone(&ipc);
     registry.register_fn(
         "import_asset",
-        "Download and import an asset from Polyhaven, Sketchfab, or Polypizza directly into Blender",
+        "Download and import a Poly Haven asset into Blender; other sources are not implemented",
         move |params: ImportAssetParams| {
             let ipc = Arc::clone(&ipc_clone);
             async move {
@@ -2500,9 +2662,23 @@ pub fn create_default_registry(
                     match polyhaven::get_polyhaven_download_url(&params.id, "1k").await {
                         Ok(url) => {
                             let temp_dir = std::env::temp_dir().join("blender_mcp_assets");
-                            let filename = url.split('/').next_back().unwrap_or("asset.gltf");
-                            let dest_file = temp_dir.join(filename);
-                            if let Ok(path) = polyhaven::download_asset_file(&url, &dest_file).await {
+                            let extension = url
+                                .split('?')
+                                .next()
+                                .and_then(|path| path.rsplit('/').next())
+                                .and_then(|name| name.rsplit('.').next())
+                                .filter(|ext| matches!(*ext, "glb" | "gltf" | "hdr" | "exr" | "png" | "jpg"))
+                                .unwrap_or("asset");
+                            let safe_id: String = params
+                                .id
+                                .chars()
+                                .map(|ch| if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' { ch } else { '_' })
+                                .collect();
+                            let dest_file = temp_dir.join(format!("{}.{}", safe_id, extension));
+                            let path = polyhaven::download_asset_file(&url, &dest_file)
+                                .await
+                                .map_err(|e| format!("Poly Haven asset download failed: {e}"))?;
+                            {
                                 let path_str = path.display().to_string();
                                 let py_code = if path_str.ends_with(".gltf") || path_str.ends_with(".glb") {
                                     format!("import bpy\nbpy.ops.import_scene.gltf(filepath=r'{}')\nprint('Imported GLTF from {}')\n", path_str, path_str)
@@ -2522,63 +2698,32 @@ pub fn create_default_registry(
                             }
                         }
                         Err(e) => {
-                            tracing::warn!("Polyhaven download lookup error: {}", e);
+                            return Err(format!("Poly Haven download lookup failed: {e}"));
                         }
                     }
                 }
-
-                let cmd = serde_json::json!({
-                    "type": "execute_code",
-                    "params": {
-                        "code": format!(
-                            "# Import asset proxy\nprint('Importing asset {} from {} (size: {:?})')\n",
-                            params.id, params.source, params.target_size
-                        )
-                    }
-                });
-                ipc.send_command(&cmd)
-                    .await
-                    .map_err(|e| format!("Asset import failed: {}", e))
+                Err(format!("Asset source '{}' is not supported; only Poly Haven is implemented", params.source))
             }
         },
     );
 
     // 30. texture_mesh_hunyuan3d tool
-    let ipc_clone = Arc::clone(&ipc);
     registry.register_fn(
         "texture_mesh_hunyuan3d",
-        "Generates textures for a mesh using image-conditioned PBR synthesis or prompt",
-        move |params: TextureMeshParams| {
-            let ipc = Arc::clone(&ipc_clone);
-            async move {
-                let cmd = serde_json::json!({
-                    "type": "execute_code",
-                    "params": {
-                        "code": format!(
-                            "# Texture mesh {}\nprint('Applying texture to {} (prompt: {:?}, ref: {:?})')\n",
-                            params.object_name, params.object_name, params.text_prompt, params.input_image_url
-                        )
-                    }
-                });
-                ipc.send_command(&cmd)
-                    .await
-                    .map_err(|e| format!("Texturing failed: {}", e))
-            }
+        "Text-to-texture generation is not implemented; this placeholder does not change the Blender scene",
+        |params: TextureMeshParams| async move {
+            let _ = (params.object_name, params.text_prompt, params.input_image_url);
+            Err::<serde_json::Value, String>("Texture generation is not implemented".to_string())
         },
     );
 
     // 31. generate_3d tool
     registry.register_fn(
         "generate_3d",
-        "Generates a 3D asset from a text prompt or reference image using procedural or AI providers",
+        "Text-to-3D generation is not implemented; this placeholder does not queue or create an asset",
         |params: Generate3dParams| async move {
-            Ok(serde_json::json!({
-                "status": "success",
-                "prompt": params.prompt,
-                "provider": params.provider,
-                "model_name": params.name.unwrap_or_else(|| "Generated_Asset".to_string()),
-                "message": "Asset generation task queued. For game-ready assets, prefer craft_hero_prop or synthesize_desert_flora."
-            }))
+            let _ = (params.prompt, params.name, params.provider);
+            Err::<serde_json::Value, String>("3D generation is not implemented".to_string())
         },
     );
 
@@ -2625,7 +2770,7 @@ pub fn create_default_registry(
     // 34. read_viewport_frame tool
     registry.register_fn(
         "read_viewport_frame",
-        "Reads the latest frame from the shared memory viewport buffer (sub-microsecond zero-copy)",
+        "Reads the latest frame from the shared memory viewport buffer",
         |params: ReadViewportFrameParams| async move {
             let shm = SharedMemoryViewport::create_or_open(&params.shm_path, 16 * 1024 * 1024)
                 .map_err(|e| format!("Failed to open shared memory viewport: {}", e))?;
@@ -3109,6 +3254,40 @@ mod tests {
             );
         }
 
+        for (name, arguments) in [
+            (
+                "generate_3d",
+                serde_json::json!({"prompt": "test", "provider": "local_procedural"}),
+            ),
+            (
+                "texture_mesh_hunyuan3d",
+                serde_json::json!({"object_name": "test", "text_prompt": "test"}),
+            ),
+            (
+                "search_assets",
+                serde_json::json!({"source": "sketchfab", "query": "test"}),
+            ),
+            (
+                "import_asset",
+                serde_json::json!({"source": "sketchfab", "id": "test"}),
+            ),
+        ] {
+            let req = JsonRpcRequest {
+                jsonrpc: "2.0".to_string(),
+                id: RequestId::Number(40),
+                method: "tools/call".to_string(),
+                params: Some(serde_json::json!({
+                    "name": name,
+                    "arguments": arguments,
+                })),
+            };
+            let response = server.handle_request(req).await;
+            let result = response
+                .result
+                .expect("tool call returns a result envelope");
+            assert_eq!(result.get("isError"), Some(&serde_json::json!(true)));
+        }
+
         // Check new native Rust tools
         assert!(tool_names.contains(&"get_scene_csg"));
         assert!(tool_names.contains(&"synthesize_municipal_prop"));
@@ -3184,6 +3363,58 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+const API_RESPONSE_LIMIT: usize = 32 * 1024 * 1024;
+const DOWNLOAD_LIMIT: usize = 100 * 1024 * 1024;
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+const USER_AGENT: &str = concat!(
+    "blender-mcp-rs/",
+    env!("CARGO_PKG_VERSION"),
+    " (github.com/zachshallbetter/blender-mcp-rs)"
+);
+
+fn client() -> Result<reqwest::Client, reqwest::Error> {
+    reqwest::Client::builder()
+        .user_agent(USER_AGENT)
+        .timeout(REQUEST_TIMEOUT)
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+}
+
+async fn read_limited(
+    mut response: reqwest::Response,
+    max_bytes: usize,
+) -> Result<Vec<u8>, anyhow::Error> {
+    if response
+        .content_length()
+        .is_some_and(|length| length > max_bytes as u64)
+    {
+        anyhow::bail!("Poly Haven response exceeds the {max_bytes}-byte limit");
+    }
+
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        if body.len().saturating_add(chunk.len()) > max_bytes {
+            anyhow::bail!("Poly Haven response exceeds the {max_bytes}-byte limit");
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
+fn validate_download_url(value: &str) -> Result<reqwest::Url, anyhow::Error> {
+    let url = reqwest::Url::parse(value)?;
+    if url.scheme() != "https"
+        || url.host_str() != Some("dl.polyhaven.org")
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        anyhow::bail!("Poly Haven download URL must use HTTPS on dl.polyhaven.org");
+    }
+    Ok(url)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PolyhavenAsset {
@@ -3219,11 +3450,9 @@ pub async fn search_polyhaven(
     };
 
     let url = format!("https://api.polyhaven.com/assets{}", type_param);
-    let client = reqwest::Client::builder()
-        .user_agent("blender-mcp-rs/0.4.0 (github.com/zachshallbetter/blender-mcp-rs)")
-        .build()?;
+    let client = client()?;
 
-    let resp = client.get(&url).send().await?;
+    let resp = client.get(url).send().await?;
     if !resp.status().is_success() {
         return Err(anyhow::anyhow!(
             "Polyhaven API error: HTTP {}",
@@ -3231,7 +3460,8 @@ pub async fn search_polyhaven(
         ));
     }
 
-    let raw_map: HashMap<String, RawPolyhavenEntry> = resp.json().await?;
+    let raw_map: HashMap<String, RawPolyhavenEntry> =
+        serde_json::from_slice(&read_limited(resp, API_RESPONSE_LIMIT).await?)?;
     let q_lower = query.to_lowercase();
     let cat_lower = category.map(|c| c.to_lowercase());
 
@@ -3293,12 +3523,13 @@ pub async fn get_polyhaven_download_url(
     id: &str,
     resolution: &str,
 ) -> Result<String, anyhow::Error> {
-    let url = format!("https://api.polyhaven.com/files/{}", id);
-    let client = reqwest::Client::builder()
-        .user_agent("blender-mcp-rs/0.4.0 (github.com/zachshallbetter/blender-mcp-rs)")
-        .build()?;
+    let mut url = reqwest::Url::parse("https://api.polyhaven.com/files/")?;
+    url.path_segments_mut()
+        .map_err(|_| anyhow::anyhow!("Invalid Poly Haven API URL"))?
+        .push(id);
+    let client = client()?;
 
-    let resp = client.get(&url).send().await?;
+    let resp = client.get(url).send().await?;
     if !resp.status().is_success() {
         return Err(anyhow::anyhow!(
             "Polyhaven files lookup failed for {}: HTTP {}",
@@ -3307,7 +3538,8 @@ pub async fn get_polyhaven_download_url(
         ));
     }
 
-    let files_val: serde_json::Value = resp.json().await?;
+    let files_val: serde_json::Value =
+        serde_json::from_slice(&read_limited(resp, API_RESPONSE_LIMIT).await?)?;
 
     // Check if it's a model (.gltf or .blend)
     if let Some(gltf_url) = files_val
@@ -3317,6 +3549,7 @@ pub async fn get_polyhaven_download_url(
         .and_then(|f| f.get("url"))
         .and_then(|u| u.as_str())
     {
+        validate_download_url(gltf_url)?;
         return Ok(gltf_url.to_string());
     }
 
@@ -3328,6 +3561,7 @@ pub async fn get_polyhaven_download_url(
         .and_then(|f| f.get("url"))
         .and_then(|u| u.as_str())
     {
+        validate_download_url(diff_url)?;
         return Ok(diff_url.to_string());
     }
 
@@ -3339,6 +3573,7 @@ pub async fn get_polyhaven_download_url(
         .and_then(|f| f.get("url"))
         .and_then(|u| u.as_str())
     {
+        validate_download_url(hdri_url)?;
         return Ok(hdri_url.to_string());
     }
 
@@ -3350,8 +3585,9 @@ pub async fn get_polyhaven_download_url(
 }
 
 pub async fn download_asset_file(url: &str, dest_path: &Path) -> Result<PathBuf, anyhow::Error> {
-    let client = reqwest::Client::new();
-    let resp = client.get(url).send().await?;
+    let url = validate_download_url(url)?;
+    let client = client()?;
+    let resp = client.get(url.as_str()).send().await?;
     if !resp.status().is_success() {
         return Err(anyhow::anyhow!(
             "Download failed from {}: HTTP {}",
@@ -3360,11 +3596,11 @@ pub async fn download_asset_file(url: &str, dest_path: &Path) -> Result<PathBuf,
         ));
     }
 
-    let bytes = resp.bytes().await?;
+    let bytes = read_limited(resp, DOWNLOAD_LIMIT).await?;
     if let Some(parent) = dest_path.parent() {
         tokio::fs::create_dir_all(parent).await?;
     }
-    tokio::fs::write(dest_path, &bytes).await?;
+    tokio::fs::write(dest_path, bytes).await?;
     Ok(dest_path.to_path_buf())
 }
 
@@ -3389,6 +3625,15 @@ mod tests {
         assert_eq!(entry.name, "Rock Moss");
         assert_eq!(entry.raw_type, Some(1));
     }
+
+    #[test]
+    fn download_urls_are_limited_to_the_poly_haven_download_host() {
+        assert!(validate_download_url("https://dl.polyhaven.org/file/model.glb").is_ok());
+        assert!(validate_download_url("http://dl.polyhaven.org/file/model.glb").is_err());
+        assert!(validate_download_url("https://127.0.0.1/model.glb").is_err());
+        assert!(validate_download_url("https://dl.polyhaven.org.example.com/model.glb").is_err());
+        assert!(validate_download_url("https://user@dl.polyhaven.org/model.glb").is_err());
+    }
 }
 
 ================================================================================
@@ -3399,7 +3644,7 @@ use thiserror::Error;
 
 #[derive(Error, Debug)]
 pub enum SandboxError {
-    #[error("Execution blocked by safe mode sandbox: dangerous pattern '{pattern}' detected in Python script")]
+    #[error("Python code rejected by the server's pattern check: '{pattern}' detected")]
     ForbiddenPattern { pattern: &'static str },
 }
 
@@ -4623,7 +4868,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "Dual-mode sub-millisecond IPC (Unix domain sockets / Named pipes + shared memory) for Blender MCP"
+description = "Dual-mode local IPC (Unix domain sockets / named pipes and shared memory) for Blender MCP"
 
 [dependencies]
 tokio.workspace = true
@@ -5329,6 +5574,7 @@ pub enum ToolError {
 pub struct ToolDefinition {
     pub name: String,
     pub description: String,
+    #[serde(rename = "inputSchema")]
     pub input_schema: serde_json::Value,
 }
 
@@ -5506,6 +5752,11 @@ mod tests {
         // Verify JSON schema was generated automatically via reflection
         let schema_obj = tools[0].input_schema.as_object().unwrap();
         assert!(schema_obj.contains_key("properties"));
+
+        // MCP clients read the schema from the camelCase `inputSchema` key.
+        let wire = serde_json::to_value(&tools[0]).unwrap();
+        assert!(wire.get("inputSchema").is_some_and(|s| s.is_object()));
+        assert!(wire.get("input_schema").is_none());
 
         // Dispatch call
         let result = registry

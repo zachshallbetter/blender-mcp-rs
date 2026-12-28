@@ -49,8 +49,8 @@ Expected response:
 {
   "status": "success",
   "name": "blender-mcp-rs Companion",
-  "addon_version": [0, 5, 0],
-  "protocol_version": "0.5.0",
+  "addon_version": [0, 5, 1],
+  "protocol_version": "0.5.1",
   "blender_version": [4, 0, 0],
   "author": "Zachary Shallbetter",
   "telemetry": "disabled_by_doctrine",

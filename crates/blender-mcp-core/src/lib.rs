@@ -279,12 +279,10 @@ fn default_limit() -> usize {
 
 #[derive(Deserialize, JsonSchema)]
 struct ImportAssetParams {
-    /// Asset source ("polyhaven", "sketchfab", "polypizza")
+    /// Asset source; only Poly Haven is currently implemented.
     source: String,
-    /// Asset ID or UID
+    /// Poly Haven asset ID.
     id: String,
-    /// Target size in meters
-    target_size: Option<f32>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -440,12 +438,12 @@ pub fn create_default_registry(
     };
     registry.register_fn(
         "audit_asset",
-        "Empirically audits a 3D asset (.glb) against game engine performance budgets (triangles, materials, UVs)",
+        "Inspects a 3D asset (.glb) and reports geometry and material properties against configured budgets",
         audit_fn,
     );
     registry.register_fn(
         "audit_game_asset_tool",
-        "Empirically audits a 3D asset (.glb) against game engine performance budgets (legacy alias)",
+        "Inspects a 3D asset (.glb) and reports geometry and material properties against configured budgets (legacy alias)",
         audit_fn,
     );
 
@@ -474,7 +472,7 @@ pub fn create_default_registry(
     let ipc_clone = Arc::clone(&ipc);
     registry.register_fn(
         "execute_blender_code",
-        "Executes Python code directly inside the live Blender runtime with sandboxing and sub-millisecond IPC",
+        "Executes supplied Python code inside Blender; code inherits Blender's permissions, and the server's pattern checks are not a security sandbox",
         move |params: ExecuteCodeParams| {
             let ipc = Arc::clone(&ipc_clone);
             async move {
@@ -994,8 +992,6 @@ pub fn create_default_registry(
                     Ok(info) => Ok(info),
                     Err(_) => Ok(serde_json::json!({
                         "status": "offline",
-                        "addon_version": [0, 3, 0],
-                        "protocol_version": "0.3.0",
                         "server": "blender-mcp-rs",
                         "telemetry": "disabled_by_doctrine",
                         "message": "Blender is offline or companion addon is not running. Launch Blender and click Connect."
@@ -1021,7 +1017,7 @@ pub fn create_default_registry(
     // 28. search_assets tool
     registry.register_fn(
         "search_assets",
-        "Search open CC0 asset libraries (Polyhaven, Sketchfab, Polypizza) for models, textures, and HDRIs",
+        "Search the Poly Haven asset library for models, textures, and HDRIs; other sources are not implemented",
         |params: SearchAssetsParams| async move {
             let src = params.source.to_lowercase();
             if src == "polyhaven" {
@@ -1048,15 +1044,7 @@ pub fn create_default_registry(
                 }
             }
 
-            Ok(serde_json::json!({
-                "status": "success",
-                "source": params.source,
-                "query": params.query,
-                "limit": params.limit,
-                "count": 0,
-                "results": [],
-                "notice": "Asset search proxy active. Use import_asset with asset ID to import."
-            }))
+            Err(format!("Asset source '{}' is not supported; only Poly Haven is implemented", params.source))
         },
     );
 
@@ -1064,7 +1052,7 @@ pub fn create_default_registry(
     let ipc_clone = Arc::clone(&ipc);
     registry.register_fn(
         "import_asset",
-        "Download and import an asset from Polyhaven, Sketchfab, or Polypizza directly into Blender",
+        "Download and import a Poly Haven asset into Blender; other sources are not implemented",
         move |params: ImportAssetParams| {
             let ipc = Arc::clone(&ipc_clone);
             async move {
@@ -1073,9 +1061,23 @@ pub fn create_default_registry(
                     match polyhaven::get_polyhaven_download_url(&params.id, "1k").await {
                         Ok(url) => {
                             let temp_dir = std::env::temp_dir().join("blender_mcp_assets");
-                            let filename = url.split('/').next_back().unwrap_or("asset.gltf");
-                            let dest_file = temp_dir.join(filename);
-                            if let Ok(path) = polyhaven::download_asset_file(&url, &dest_file).await {
+                            let extension = url
+                                .split('?')
+                                .next()
+                                .and_then(|path| path.rsplit('/').next())
+                                .and_then(|name| name.rsplit('.').next())
+                                .filter(|ext| matches!(*ext, "glb" | "gltf" | "hdr" | "exr" | "png" | "jpg"))
+                                .unwrap_or("asset");
+                            let safe_id: String = params
+                                .id
+                                .chars()
+                                .map(|ch| if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' { ch } else { '_' })
+                                .collect();
+                            let dest_file = temp_dir.join(format!("{}.{}", safe_id, extension));
+                            let path = polyhaven::download_asset_file(&url, &dest_file)
+                                .await
+                                .map_err(|e| format!("Poly Haven asset download failed: {e}"))?;
+                            {
                                 let path_str = path.display().to_string();
                                 let py_code = if path_str.ends_with(".gltf") || path_str.ends_with(".glb") {
                                     format!("import bpy\nbpy.ops.import_scene.gltf(filepath=r'{}')\nprint('Imported GLTF from {}')\n", path_str, path_str)
@@ -1095,63 +1097,32 @@ pub fn create_default_registry(
                             }
                         }
                         Err(e) => {
-                            tracing::warn!("Polyhaven download lookup error: {}", e);
+                            return Err(format!("Poly Haven download lookup failed: {e}"));
                         }
                     }
                 }
-
-                let cmd = serde_json::json!({
-                    "type": "execute_code",
-                    "params": {
-                        "code": format!(
-                            "# Import asset proxy\nprint('Importing asset {} from {} (size: {:?})')\n",
-                            params.id, params.source, params.target_size
-                        )
-                    }
-                });
-                ipc.send_command(&cmd)
-                    .await
-                    .map_err(|e| format!("Asset import failed: {}", e))
+                Err(format!("Asset source '{}' is not supported; only Poly Haven is implemented", params.source))
             }
         },
     );
 
     // 30. texture_mesh_hunyuan3d tool
-    let ipc_clone = Arc::clone(&ipc);
     registry.register_fn(
         "texture_mesh_hunyuan3d",
-        "Generates textures for a mesh using image-conditioned PBR synthesis or prompt",
-        move |params: TextureMeshParams| {
-            let ipc = Arc::clone(&ipc_clone);
-            async move {
-                let cmd = serde_json::json!({
-                    "type": "execute_code",
-                    "params": {
-                        "code": format!(
-                            "# Texture mesh {}\nprint('Applying texture to {} (prompt: {:?}, ref: {:?})')\n",
-                            params.object_name, params.object_name, params.text_prompt, params.input_image_url
-                        )
-                    }
-                });
-                ipc.send_command(&cmd)
-                    .await
-                    .map_err(|e| format!("Texturing failed: {}", e))
-            }
+        "Text-to-texture generation is not implemented; this placeholder does not change the Blender scene",
+        |params: TextureMeshParams| async move {
+            let _ = (params.object_name, params.text_prompt, params.input_image_url);
+            Err::<serde_json::Value, String>("Texture generation is not implemented".to_string())
         },
     );
 
     // 31. generate_3d tool
     registry.register_fn(
         "generate_3d",
-        "Generates a 3D asset from a text prompt or reference image using procedural or AI providers",
+        "Text-to-3D generation is not implemented; this placeholder does not queue or create an asset",
         |params: Generate3dParams| async move {
-            Ok(serde_json::json!({
-                "status": "success",
-                "prompt": params.prompt,
-                "provider": params.provider,
-                "model_name": params.name.unwrap_or_else(|| "Generated_Asset".to_string()),
-                "message": "Asset generation task queued. For game-ready assets, prefer craft_hero_prop or synthesize_desert_flora."
-            }))
+            let _ = (params.prompt, params.name, params.provider);
+            Err::<serde_json::Value, String>("3D generation is not implemented".to_string())
         },
     );
 
@@ -1198,7 +1169,7 @@ pub fn create_default_registry(
     // 34. read_viewport_frame tool
     registry.register_fn(
         "read_viewport_frame",
-        "Reads the latest frame from the shared memory viewport buffer (sub-microsecond zero-copy)",
+        "Reads the latest frame from the shared memory viewport buffer",
         |params: ReadViewportFrameParams| async move {
             let shm = SharedMemoryViewport::create_or_open(&params.shm_path, 16 * 1024 * 1024)
                 .map_err(|e| format!("Failed to open shared memory viewport: {}", e))?;
@@ -1680,6 +1651,40 @@ mod tests {
                 "Missing canonical tool: {}",
                 tool
             );
+        }
+
+        for (name, arguments) in [
+            (
+                "generate_3d",
+                serde_json::json!({"prompt": "test", "provider": "local_procedural"}),
+            ),
+            (
+                "texture_mesh_hunyuan3d",
+                serde_json::json!({"object_name": "test", "text_prompt": "test"}),
+            ),
+            (
+                "search_assets",
+                serde_json::json!({"source": "sketchfab", "query": "test"}),
+            ),
+            (
+                "import_asset",
+                serde_json::json!({"source": "sketchfab", "id": "test"}),
+            ),
+        ] {
+            let req = JsonRpcRequest {
+                jsonrpc: "2.0".to_string(),
+                id: RequestId::Number(40),
+                method: "tools/call".to_string(),
+                params: Some(serde_json::json!({
+                    "name": name,
+                    "arguments": arguments,
+                })),
+            };
+            let response = server.handle_request(req).await;
+            let result = response
+                .result
+                .expect("tool call returns a result envelope");
+            assert_eq!(result.get("isError"), Some(&serde_json::json!(true)));
         }
 
         // Check new native Rust tools

@@ -20,7 +20,7 @@ enum Commands {
     /// Start the MCP JSON-RPC server daemon (default if no subcommand specified)
     Serve(ServeArgs),
 
-    /// Empirically audit a 3D asset (.glb/.gltf) against game engine budgets
+    /// Inspect a 3D asset (.glb/.gltf) and report geometry and material properties
     Audit(AuditArgs),
 
     /// Pack Ambient Occlusion (R), Roughness (G), and Metallic (B) into an ORM texture
@@ -609,18 +609,20 @@ async fn main() -> Result<(), anyhow::Error> {
 fn export_agent_skills(dest_dir: &Path, format: &str) -> std::io::Result<()> {
     let skill_content = r#"---
 name: blender-mcp
-description: High-performance reflective 3D spatial agent runtime for Blender. Use for auditing models, rigging sockets & Rapier3D colliders, packing ORM textures, and crafting game props.
+description: Operate a local Blender MCP server for scene inspection, geometry, asset workflows, and procedural props.
 ---
 
 # blender-mcp Instructions
 
 Use the `blender-mcp` MCP server tools:
-1. `audit_asset`: Empirically audit a .glb asset for polycount and material budget.
+1. `audit_asset`: Inspect a .glb asset and report geometry and material properties.
 2. `rig_game_item`: Auto-place semantic sockets (`SOCKET_grip_primary`, `SOCKET_muzzle`) and generate physics colliders (`UCX_`, `UBX_`, `UCP_`).
 3. `pack_pbr_textures`: Pack AO, Roughness, and Metallic textures into game-ready ORM maps.
 4. `craft_hero_prop`: Procedurally craft hero props conforming to the 7-step Barrel Protocol.
 5. `execute_blender_code`: Execute live Python code in Blender.
 6. `get_scene_info`: Introspect the real-time Blender scene.
+
+`execute_blender_code` runs Python with Blender's filesystem, process, and network permissions. The server's pattern checks are not a security sandbox. Only use trusted agents and review code before execution.
 "#;
 
     if format == "all" || format == "antigravity" {

@@ -17,7 +17,7 @@ edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/zachshallbetter/blender-mcp-rs"
 authors = ["Zachary Shallbetter <zach@shallbetter.com>"]
-description = "High-performance Rust-native Model Context Protocol (MCP) server & spatial agent engine for Blender"
+description = "Rust Model Context Protocol server and companion Blender add-on"
 keywords = ["blender", "mcp", "agent", "gamedev", "3d"]
 categories = ["command-line-utilities", "graphics", "development-tools"]
 

@@ -8,8 +8,7 @@
 
 ## Single Source of Truth
 
-The canonical release version is stored exclusively in `VERSION`. 
-Workspace `Cargo.toml` manifests read from this baseline; hardcoded version duplications across source files are forbidden.
+`VERSION` is the canonical release version used by generated project context. Cargo requires a literal workspace package version in `Cargo.toml`; keep `[workspace.package].version` synchronized with `VERSION`. Crate manifests inherit that workspace value.
 
 ## Independent Protocol Versioning
 
