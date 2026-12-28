@@ -1,7 +1,7 @@
 bl_info = {
     "name": "blender-mcp-rs Companion",
     "author": "Zachary Shallbetter",
-    "version": (0, 5, 1),
+    "version": (0, 5, 2),
     "blender": (4, 0, 0),
     "location": "View3D > Sidebar > MCP-RS",
     "description": "Companion daemon for blender-mcp-rs native Rust spatial agent server",
@@ -115,7 +115,7 @@ def get_addon_info():
         "status": "success",
         "name": bl_info["name"],
         "addon_version": list(bl_info["version"]),
-        "protocol_version": "0.5.1",
+        "protocol_version": "0.5.2",
         "blender_version": list(bpy.app.version),
         "author": bl_info["author"],
         "telemetry": "disabled_by_doctrine",

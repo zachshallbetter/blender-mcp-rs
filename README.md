@@ -3,9 +3,9 @@
 **Inspect and edit a running Blender scene from an MCP client.** The Rust server connects to Blender through a local Python add-on. A separate CLI checks and converts game assets.
 
 [![Latest release](https://img.shields.io/github/v/release/zachshallbetter/blender-mcp-rs?label=release&color=4da3ff)](https://github.com/zachshallbetter/blender-mcp-rs/releases/latest) [![citation](https://img.shields.io/badge/citation-CITATION.cff-007ec6)](CITATION.cff) [![CI](https://github.com/zachshallbetter/blender-mcp-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/zachshallbetter/blender-mcp-rs/actions/workflows/ci.yml) <br>
-[![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-007ec6)](#license) [![workspace](https://img.shields.io/badge/workspace-0.5.1-1bb39c)](Cargo.toml) [![status](https://img.shields.io/badge/status-pre--1.0-4da3ff)](#status-and-limitations)
+[![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-007ec6)](#license) [![workspace](https://img.shields.io/badge/workspace-0.5.2-1bb39c)](Cargo.toml) [![status](https://img.shields.io/badge/status-pre--1.0-4da3ff)](#status-and-limitations)
 
-The server runs over stdio and talks to Blender through a companion add-on that listens on `127.0.0.1:9876` (TCP, JSON). Viewport frames can also be streamed through a memory-mapped file. It is pre-1.0 (workspace version 0.5.1); see [Status and limitations](#status-and-limitations).
+The server runs over stdio and talks to Blender through a companion add-on that listens on `127.0.0.1:9876` (TCP, JSON). Viewport frames can also be streamed through a memory-mapped file. It is pre-1.0 (workspace version 0.5.2); see [Status and limitations](#status-and-limitations).
 
 [MCP server directory listing](https://mcpservers.org/servers/zachshallbetter/blender-mcp-rs)
 
@@ -114,7 +114,7 @@ cargo build --workspace --release
 
 ## Status and limitations
 
-The project is pre-1.0 (workspace version 0.5.1). No benchmark results are published: this
+The project is pre-1.0 (workspace version 0.5.2). No benchmark results are published: this
 README makes no latency or frame-rate claims, and figures in older versions of the docs were
 not measured. [AGENTS.md](AGENTS.md) defines how the project separates
 documented, implemented, tested and empirically validated claims.

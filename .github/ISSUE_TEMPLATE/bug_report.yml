@@ -10,7 +10,7 @@ body:
     attributes:
       label: blender-mcp version
       description: Output of `blender-mcp --version`, or the crate and commit if built from source.
-      placeholder: blender-mcp 0.5.1
+      placeholder: blender-mcp 0.5.2
     validations:
       required: true
   - type: textarea
