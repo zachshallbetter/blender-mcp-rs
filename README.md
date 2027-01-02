@@ -11,7 +11,7 @@ The server runs over stdio and talks to Blender through a companion add-on that 
 
 ## What it does
 
-- **MCP tools** (47 registered names, 8 of them aliases): scene inspection, viewport and camera control, Python execution, Poly Haven asset search and import, CSG and collision-hull generation, LOD and ORM texture packing, rigging, and procedural props. See [docs/tools.md](docs/tools.md).
+- **MCP tools** (52 registered names, 8 of them aliases): scene inspection, viewport and camera control, Python execution, Poly Haven asset search and import, CSG and collision-hull generation, LOD and ORM texture packing, rounded-edge shading, texture baking, rigging, and procedural props. See [docs/tools.md](docs/tools.md).
 - **MCP resources**: a live viewport page and JSON views of the scene, objects, materials and collections. See [docs/resources.md](docs/resources.md).
 - **CLI** (`blender-mcp`): `serve`, `audit` (glTF game-asset audit), `pbr`, `rig`, `craft`, `csg`, `lods`, `client` (register with MCP clients) and `addon` (install the companion add-on).
 
@@ -110,6 +110,12 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo build --workspace --release
+```
+
+The bake tools have their own tests, which run real Blender bakes and are not part of CI:
+
+```bash
+uv run --no-project --python 3.13 --with bpy==5.3.1 addon/tests/test_bake.py
 ```
 
 ## Status and limitations

@@ -74,7 +74,12 @@ Expected response:
     "stop_viewport_stream",
     "apply_scene_csg",
     "generate_lods_and_collision",
-    "generate_armature_rig"
+    "generate_armature_rig",
+    "apply_bevel_shader",
+    "prepare_low_poly",
+    "bake_maps",
+    "rebake_maps",
+    "watch_bake"
   ]
 }
 ```

@@ -69,3 +69,19 @@ blender-mcp audit assets/barrel.glb --json
 - Checks triangle budget ($\le 12,000$ for props).
 - Checks material slot budget ($\le 1$ draw call per prop).
 - Validates presence of `SOCKET_*` anchors and `UCX_*` colliders.
+
+---
+
+## 6. Rounded Edges and Baking Without Modelled Bevels
+
+Modelling a bevel on every edge of a high poly is slow, and booleans make it harder. The edges can be rounded in the material instead and baked into the normal map:
+
+1. Model with live booleans. Name the mesh `Part_high`.
+2. `apply_bevel_shader` with `{"object_names": ["Part_high"], "width_mm": 1.5}`.
+3. `prepare_low_poly` with `{"source_object": "Part_high"}` creates `Part_low` from the same booleans.
+4. `bake_maps` with `{"low_object": "Part_low", "output_dir": "/path/to/textures", "maps": ["normal", "ao", "curvature"]}`.
+5. Add detail as `Part_high_<detail>`, or change the bevel width, then call `rebake_maps`. `watch_bake` does this step on its own.
+
+To skip the separate high poly, apply the bevel shader to a UV-mapped low poly with no matching `_high` object and bake it from itself.
+
+The low poly does not follow the high poly. If an edit moves or reshapes something the low poly also models, such as a boolean cut, create the low poly again. Otherwise rays hit the wrong surface and the maps show artifacts there.

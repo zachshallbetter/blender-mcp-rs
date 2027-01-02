@@ -54,6 +54,16 @@ impl BlenderIpcClient {
         &self,
         command: &serde_json::Value,
     ) -> Result<serde_json::Value, IpcError> {
+        self.send_command_with_timeout(command, self.timeout).await
+    }
+
+    /// Like `send_command`, with its own limit on waiting for the reply. Connecting still
+    /// uses the client timeout, so a missing Blender is reported quickly.
+    pub async fn send_command_with_timeout(
+        &self,
+        command: &serde_json::Value,
+        reply_timeout: Duration,
+    ) -> Result<serde_json::Value, IpcError> {
         let addr = format!("{}:{}", self.host, self.port);
         let mut stream = tokio::time::timeout(self.timeout, TcpStream::connect(&addr))
             .await
@@ -68,7 +78,7 @@ impl BlenderIpcClient {
         let mut chunk = [0u8; 8192];
 
         loop {
-            let bytes_read = tokio::time::timeout(self.timeout, stream.read(&mut chunk))
+            let bytes_read = tokio::time::timeout(reply_timeout, stream.read(&mut chunk))
                 .await
                 .map_err(|_| IpcError::Timeout)??;
 

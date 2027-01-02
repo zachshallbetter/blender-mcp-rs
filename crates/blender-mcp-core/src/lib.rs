@@ -1,3 +1,4 @@
+mod bake;
 pub mod polyhaven;
 pub mod sandbox;
 pub mod trajectory;
@@ -1325,6 +1326,8 @@ pub fn create_default_registry(
         },
     );
 
+    bake::register(&mut registry, &ipc);
+
     registry
 }
 
@@ -1699,6 +1702,15 @@ mod tests {
         assert!(tool_names.contains(&"generate_armature_rig"));
         assert!(tool_names.contains(&"search_mentions"));
         assert!(tool_names.contains(&"viewport_pick"));
+        for tool in [
+            "apply_bevel_shader",
+            "prepare_low_poly",
+            "bake_maps",
+            "rebake_maps",
+            "watch_bake",
+        ] {
+            assert!(tool_names.contains(&tool), "Missing bake tool: {}", tool);
+        }
 
         // Test resources/list
         let res_list_req = JsonRpcRequest {

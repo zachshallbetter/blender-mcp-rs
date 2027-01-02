@@ -1,6 +1,6 @@
 # blender-mcp-rs Tool Reference Catalog
 
-`blender-mcp-rs` registers 47 tool names: 39 distinct tools plus 8 aliases (`*_tool`). This page documents 37 of the 39 (the other two are listed under the last heading as stubs). They fall into Scene Inspection, Viewport & Camera Control, Code Execution, Asset Library Search & Downloader, Geometry & CSG, Game Pipeline & Rigging, and Procedural Synthesis.
+`blender-mcp-rs` registers 52 tool names: 44 distinct tools plus 8 aliases (`*_tool`). This page documents 42 of the 44 (the other two are listed under the last heading as stubs). They fall into Scene Inspection, Viewport & Camera Control, Code Execution, Asset Library Search & Downloader, Geometry & CSG, Game Pipeline & Rigging, Rounded Edges & Baking, and Procedural Synthesis.
 
 ---
 
@@ -140,7 +140,7 @@ Executes live CSG boolean operations or snaps objects to semantic sockets.
   - `target_object` *(string, required)*: Target receiving modifier or anchor.
   - `operand_object` *(string, required)*: Operand object to apply or snap.
   - `socket_name` *(string, optional)*: Socket name on target (e.g. `"SOCKET_grip_primary"`).
-  - `solver` *(string, optional, default: "FAST")*: Boolean solver mode (`"FAST"` or `"EXACT"`).
+  - `solver` *(string, optional, default: "FAST")*: Boolean solver mode (`"FAST"` or `"EXACT"`). Blender 5 calls the fast solver `FLOAT`; `"FAST"` selects it there.
 
 ---
 
@@ -236,7 +236,61 @@ Compiles an archetype preset directly into a game-ready asset container.
 
 ---
 
-## 8. Code Execution & Feedback
+## 8. Rounded Edges & Baking
+
+These run Cycles inside Blender. [docs/game-pipeline.md](game-pipeline.md#6-rounded-edges-and-baking-without-modelled-bevels) shows them used together. Blender does not respond to input while a bake runs.
+
+### `apply_bevel_shader`
+Rounds hard edges in the material's shading without adding geometry, including edges made by live booleans. It adds a Bevel node in front of each BSDF normal and keeps existing normal maps. Materials also used by other objects are copied first. Visible in Cycles only.
+- **Parameters**:
+  - `object_names` *(array of strings, required)*: Meshes to change.
+  - `width_mm` *(float, optional, default: 2.0)*: Edge width in millimetres.
+  - `samples` *(integer, optional, default: 8, max: 128)*: Rays per shading point.
+  - `mask_attribute` *(string, optional)*: Color or float attribute that scales the width per vertex (0 keeps the edge sharp).
+  - `remove` *(boolean, optional, default: false)*: Remove the rounded edges again. Copied materials stay assigned.
+
+### `prepare_low_poly`
+Creates a new low poly object from a mesh with its modifiers applied. Merges stray vertices, dissolves flat detail, triangulates n-gons and unwraps by face angle with hard edges on UV island borders. The source keeps its live modifiers. It does not reduce the number of segments in curved surfaces; lower that on the source or its boolean cutters first.
+- **Parameters**:
+  - `source_object` *(string, required)*: Mesh to copy from.
+  - `low_name` *(string, optional)*: Defaults to the source name with `_high` replaced by `_low`.
+  - `merge_distance_mm` *(float, optional, default: 0.05)*: Vertex merge distance.
+  - `planar_angle_deg` *(float, optional, default: 1.0)*: Faces flatter than this are joined.
+  - `unwrap` *(boolean, optional, default: true)*: Create a UV map.
+
+### `bake_maps`
+Bakes textures onto a UV-mapped mesh and writes `<low_object>_<map>.png` files. Normal maps are 16-bit, others 8-bit. Objects not involved in the bake do not cast occlusion. Render settings, visibility, selection and materials are restored afterwards.
+- **Parameters**:
+  - `low_object` *(string, required)*: Mesh that receives the textures.
+  - `high_objects` *(array of strings, optional)*: Meshes to bake from. If empty, `Name_low` uses `Name_high`, `Name_high_*` and `Name_high.*`. With no match, the low poly is baked from its own materials.
+  - `maps` *(array of strings, optional, default: ["normal", "ao"])*: `normal`, `ao`, `curvature`, `base_color`, `roughness`, `metallic`, `material_id`.
+  - `output_dir` *(string, required)*: Output folder. Files with the same names are replaced.
+  - `resolution` *(integer, optional, default: 2048)*: 16 to 8192 pixels.
+  - `samples` *(integer, optional, default: 64)*: Cycles samples.
+  - `margin_px` *(integer, optional, default: 16)*: Padding around UV islands.
+  - `cage_extrusion_mm` *(float, optional)*: Ray start distance. Defaults to 1% of the mesh size.
+  - `curvature_radius_mm` *(float, optional)*: Width of the edges in the curvature map. Defaults to 1% of the mesh size.
+  - `normal_format` *(string, optional, default: "opengl")*: `"opengl"` or `"directx"`.
+  - `assign_material` *(boolean, optional, default: false)*: Replace the low poly's materials with one that reads the baked maps.
+  - `timeout_secs` *(integer, optional, default: 900)*: How long to wait. Blender finishes the bake even if the wait ends.
+
+### `rebake_maps`
+Repeats the last `bake_maps` call for an object, skipping it when geometry, placement and materials are unchanged. The settings are stored on the object and saved with the `.blend` file.
+- **Parameters**:
+  - `low_object` *(string, required)*: Mesh baked earlier.
+  - `force` *(boolean, optional, default: false)*: Bake even if nothing changed.
+  - `timeout_secs` *(integer, optional, default: 900)*: How long to wait.
+
+### `watch_bake`
+Rebakes automatically about a second after the source meshes or materials are edited. Use a low resolution while watching. Watching ends when Blender closes.
+- **Parameters**:
+  - `low_object` *(string, required)*: Mesh baked earlier.
+  - `enabled` *(boolean, optional, default: true)*: False stops watching.
+- **Returns**: Watched objects, with the number of rebakes and the last outcome.
+
+---
+
+## 9. Code Execution & Feedback
 
 ### `execute_blender_code`
 Executes supplied Python code inside Blender. The server applies a string-pattern denylist, which is not a security sandbox and can be bypassed. Code inherits Blender's filesystem, process, and network permissions. Only use with trusted agents and review code before execution.
@@ -261,7 +315,7 @@ Confirms and enforces zero-telemetry policy according to doctrine.
 
 ---
 
-## 9. Stubs
+## 10. Stubs
 
 ### `generate_3d`
 Returns a not-implemented error and creates nothing; use `craft_hero_prop` or `synthesize_desert_flora` for procedural assets.

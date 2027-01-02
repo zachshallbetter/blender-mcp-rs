@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+- `apply_bevel_shader` rounds hard edges in the material, with a per-vertex width mask, so boolean models need no modelled bevels.
+- `prepare_low_poly` creates a cleaned, UV-mapped low poly from a mesh with live modifiers.
+- `bake_maps` bakes normal, AO, curvature, base color, roughness, metallic and material ID maps from high poly meshes or from the low poly itself.
+- `rebake_maps` repeats a bake when something changed, and `watch_bake` does so automatically after edits.
+- `addon/tests/test_bake.py` tests these tools in real Blender.
+
+### Changed
+- The new add-on commands run on Blender's main thread, where operators are safe. They wait up to 15 minutes for a bake instead of 30 seconds.
+
+### Fixed
+- `apply_scene_csg` with the default `FAST` solver dropped the connection on Blender 5, which renamed that solver to `FLOAT`.
+
 ## [0.5.2] - 2026-12-28
 
 ### Fixed
